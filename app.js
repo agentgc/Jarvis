@@ -13,7 +13,7 @@ const store = {
   set(k, v) { try { localStorage.setItem("jarvis-" + k, v); } catch {} }
 };
 const status = s => $("status").textContent = s;
-const live = on => { $("talk").classList.toggle("live", on); $("talk").textContent = on ? "Tap to send" : "Tap to talk"; };
+const live = on => { $("talk").classList.toggle("live", on); $("talk").textContent = on ? "LISTENING" : "J.A.R.V.I.S."; };
 function add(text, cls) {
   const p = document.createElement("p"); p.textContent = text; p.className = cls || "";
   $("log").append(p); p.scrollIntoView({ block: "nearest" });

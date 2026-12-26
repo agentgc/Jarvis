@@ -3,34 +3,56 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self' https:">
-<title>Jarvis</title>
+<title>J.A.R.V.I.S.</title>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="icon-180.png">
 <meta name="apple-mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-title" content="Jarvis">
+<meta name="apple-mobile-web-app-title" content="J.A.R.V.I.S.">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<meta name="theme-color" content="#0a1424">
+<meta name="theme-color" content="#040c18">
 <style>
 *{box-sizing:border-box}[hidden]{display:none!important}
-body{margin:0;background:#0a1424;color:#e8eef8;font:17px/1.5 system-ui,sans-serif;padding:env(safe-area-inset-top) 16px env(safe-area-inset-bottom)}
+body{margin:0;min-height:100svh;color:#d8f4ff;font:17px/1.5 "Avenir Next",system-ui,sans-serif;
+padding:env(safe-area-inset-top) 16px env(safe-area-inset-bottom);
+background:
+ radial-gradient(circle at 50% 30%,#0b3d5c 0,#062238 34%,#040c18 68%),
+ repeating-linear-gradient(0deg,transparent 0 47px,#35c8ff14 47px 48px),
+ repeating-linear-gradient(90deg,transparent 0 47px,#35c8ff14 47px 48px),#040c18}
 main{max-width:32rem;margin:auto;text-align:center}
-header{display:flex;justify-content:space-between;align-items:center;padding:8px 0}
-h1{font-size:1.3rem;margin:0}header img{width:40px;border-radius:10px}
-#banner{border:1px solid #d9a441;border-radius:8px;padding:8px;font-size:.9rem}
-#talk{width:190px;height:190px;border-radius:50%;margin:20px;border:2px solid #d9a441;box-shadow:0 0 0 10px #0a1424,0 0 0 11px #35507a,0 0 40px #2b6cff55;background:#12223c;font-size:1.3rem;touch-action:manipulation}
-#talk.live{background:#d9a441;color:#0a1424}
-button,input{font:inherit;color:inherit;background:#12223c;border:1px solid #35507a;border-radius:10px;padding:10px 14px}
-button:focus-visible,input:focus-visible,summary:focus-visible{outline:3px solid #d9a441}
+header{display:flex;justify-content:space-between;align-items:center;padding:14px 2px 4px;
+letter-spacing:.35em;text-transform:uppercase}
+h1{font-size:1.15rem;margin:0;font-weight:600;color:#eaf9ff;text-shadow:0 0 14px #35c8ff}
+header img{width:42px;height:42px;border-radius:50%;box-shadow:0 0 18px #35c8ff88}
+.sub{margin:0;color:#7fd8ff;font-size:.72rem;letter-spacing:.42em;text-transform:uppercase}
+#banner{border:1px solid #35c8ff88;background:#35c8ff14;border-radius:4px;padding:8px;font-size:.9rem;
+clip-path:polygon(10px 0,100% 0,100% calc(100% - 10px),calc(100% - 10px) 100%,0 100%,0 10px)}
+/* J.A.R.V.I.S. HUD ring talk button */
+#talk{position:relative;width:min(84vw,340px);height:min(84vw,340px);border-radius:50%;margin:22px auto 6px;display:block;
+border:none;color:#f2fcff;font-size:1.35rem;font-weight:700;letter-spacing:.14em;touch-action:manipulation;cursor:pointer;
+background:url("ring.png") center/cover no-repeat #020810;
+box-shadow:0 0 70px #1899d655;text-shadow:0 0 12px #35c8ff,0 1px 6px #000}
+#talk.live{box-shadow:0 0 110px #ff9a1f88,0 0 70px #35c8ff88;color:#fff3df}
+#status{letter-spacing:.3em;text-transform:uppercase;color:#9beaff;font-size:.8rem;margin:8px 0}
+#live{color:#bdefff;min-height:1.4em}
+button,input{font:inherit;color:#d8f4ff;background:#062238cc;border:1px solid #35c8ff77;border-radius:4px;padding:10px 14px}
+button{text-transform:uppercase;letter-spacing:.12em;font-size:.85rem;cursor:pointer}
+button:active{background:#0b4d73}
+button:focus-visible,input:focus-visible,summary:focus-visible{outline:2px solid #9beaff;outline-offset:2px}
 form{display:flex;gap:8px}form input{flex:1;min-width:0}
 #log,details{text-align:left}#log{max-height:30vh;overflow:auto}
-#log p{margin:8px 0;white-space:pre-wrap}.me{color:#9db4d6}
-details{border-top:1px solid #243a5e;padding:12px 0}summary{font-weight:600}
+#log p{margin:8px 0;white-space:pre-wrap}.me{color:#8fd0f2}
+details{border:1px solid #35c8ff44;background:#04162699;margin:10px 0;padding:12px 14px;
+clip-path:polygon(12px 0,100% 0,100% calc(100% - 12px),calc(100% - 12px) 100%,0 100%,0 12px)}
+summary{font-weight:600;letter-spacing:.22em;text-transform:uppercase;font-size:.82rem;color:#9beaff;cursor:pointer}
 li{margin:6px 0}
+@media (prefers-reduced-motion:reduce){#talk::before,#talk::after{animation:none}}
 </style></head>
 <body><main>
-<header><h1>Jarvis</h1><img src="icon-192.png" alt="Wolf"></header>
+<header><h1>J.A.R.V.I.S.</h1><img src="icon-192.png" alt="J.A.R.V.I.S. ring"></header>
+<p class="sub">Just A Rather Very Intelligent System</p>
 <p id="banner" hidden></p>
-<button id="talk">Tap to talk</button>
+<button id="talk" aria-label="Tap to talk to Jarvis">J.A.R.V.I.S.</button>
+<p class="sub">Tap the ring to talk</p>
 <p id="status" role="status">Ready</p>
 <p id="live" aria-live="polite"></p>
 <div id="log" aria-live="polite"></div>

@@ -1,6 +1,6 @@
-const CACHE = "jarvis-v1";
+const CACHE = "jarvis-v3";
 const SHELL = ["./", "index.html", "app.js", "config.js", "manifest.webmanifest",
-  "icon-180.png", "icon-192.png", "icon-512.png"];
+  "icon-180.png", "icon-192.png", "icon-512.png", "ring.png"];
 self.addEventListener("install", e => e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL)).then(() => self.skipWaiting())));
 self.addEventListener("activate", e => e.waitUntil(caches.keys()
   .then(keys => Promise.all(keys.filter(k => k.startsWith("jarvis-") && k !== CACHE).map(k => caches.delete(k))))
