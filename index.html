@@ -9,60 +9,60 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="J.A.R.V.I.S.">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<meta name="theme-color" content="#0d0500">
+<meta name="theme-color" content="#040c18">
 <style>
 *{box-sizing:border-box}[hidden]{display:none!important}
-body{margin:0;min-height:100svh;color:#ffe9d2;font:17px/1.5 "Avenir Next",system-ui,sans-serif;
+body{margin:0;min-height:100svh;color:#d8f4ff;font:17px/1.5 "Avenir Next",system-ui,sans-serif;
 padding:env(safe-area-inset-top) 16px env(safe-area-inset-bottom);
 background:
- radial-gradient(circle at 50% 30%,#5c2a05 0,#2a1402 34%,#0d0500 68%),
- repeating-linear-gradient(0deg,transparent 0 47px,#ff9a1f14 47px 48px),
- repeating-linear-gradient(90deg,transparent 0 47px,#ff9a1f14 47px 48px),#0d0500}
+ radial-gradient(circle at 50% 30%,#0b3d5c 0,#062238 34%,#040c18 68%),
+ repeating-linear-gradient(0deg,transparent 0 47px,#35c8ff14 47px 48px),
+ repeating-linear-gradient(90deg,transparent 0 47px,#35c8ff14 47px 48px),#040c18}
 main{max-width:32rem;margin:auto;text-align:center}
 header{display:flex;justify-content:space-between;align-items:center;padding:14px 2px 4px;
 letter-spacing:.35em;text-transform:uppercase}
-h1{font-size:1.15rem;margin:0;font-weight:600;color:#fff6e8;text-shadow:0 0 14px #ff9a1f}
-header img{width:42px;height:42px;border-radius:50%;box-shadow:0 0 18px #ff9a1f88}
-.sub{margin:0;color:#ffb35c;font-size:.72rem;letter-spacing:.42em;text-transform:uppercase}
-#banner{border:1px solid #ff9a1f88;background:#ff9a1f14;border-radius:4px;padding:8px;font-size:.9rem;
+h1{font-size:1.15rem;margin:0;font-weight:600;color:#eaf9ff;text-shadow:0 0 14px #35c8ff}
+header img{width:42px;height:42px;border-radius:50%;box-shadow:0 0 18px #35c8ff88}
+.sub{margin:0;color:#7fd8ff;font-size:.72rem;letter-spacing:.42em;text-transform:uppercase}
+#banner{border:1px solid #35c8ff88;background:#35c8ff14;border-radius:4px;padding:8px;font-size:.9rem;
 clip-path:polygon(10px 0,100% 0,100% calc(100% - 10px),calc(100% - 10px) 100%,0 100%,0 10px)}
-/* J.A.R.V.I.S. orange hologram talk button */
+/* J.A.R.V.I.S. blue hologram talk button */
 #talk{position:relative;width:min(84vw,340px);height:min(84vw,340px);border-radius:50%;margin:22px auto 6px;display:block;
 border:none;color:#f2fcff;font-size:1.35rem;font-weight:700;letter-spacing:.14em;touch-action:manipulation;cursor:pointer;
 background:url("sphere.png") center/cover no-repeat #020810;
-box-shadow:0 0 70px #1899d655;text-shadow:0 0 12px #ff9a1f,0 1px 6px #000}
-#talk.live{box-shadow:0 0 110px #ff9a1f88,0 0 70px #ff9a1f88;color:#fff3df}
-#status{letter-spacing:.3em;text-transform:uppercase;color:#ffc46b;font-size:.8rem;margin:8px 0}
-#live{color:#ffe1b0;min-height:1.4em}
-button,input{font:inherit;color:#ffe9d2;background:#2a1402cc;border:1px solid #ff9a1f77;border-radius:4px;padding:10px 14px}
+box-shadow:0 0 70px #1899d655;text-shadow:0 0 12px #35c8ff,0 1px 6px #000}
+#talk.live{box-shadow:0 0 110px #35c8ff88,0 0 70px #35c8ff88;color:#eaf9ff}
+#status{letter-spacing:.3em;text-transform:uppercase;color:#9beaff;font-size:.8rem;margin:8px 0}
+#live{color:#bdefff;min-height:1.4em}
+button,input{font:inherit;color:#d8f4ff;background:#062238cc;border:1px solid #35c8ff77;border-radius:4px;padding:10px 14px}
 button{text-transform:uppercase;letter-spacing:.12em;font-size:.85rem;cursor:pointer}
-button:active{background:#8a4a08}
-button:focus-visible,input:focus-visible,summary:focus-visible{outline:2px solid #ffc46b;outline-offset:2px}
+button:active{background:#0a4d73}
+button:focus-visible,input:focus-visible,summary:focus-visible{outline:2px solid #9beaff;outline-offset:2px}
 form{display:flex;gap:8px}form input{flex:1;min-width:0}
 #log,details{text-align:left}#log{max-height:30vh;overflow:auto}
-#log p{margin:8px 0;white-space:pre-wrap}.me{color:#ffcf99}
-details{border:1px solid #ff9a1f44;background:#1a0b0099;margin:10px 0;padding:12px 14px;
+#log p{margin:8px 0;white-space:pre-wrap}.me{color:#8fd0f2}
+details{border:1px solid #35c8ff44;background:#04162699;margin:10px 0;padding:12px 14px;
 clip-path:polygon(12px 0,100% 0,100% calc(100% - 12px),calc(100% - 12px) 100%,0 100%,0 12px)}
-summary{font-weight:600;letter-spacing:.22em;text-transform:uppercase;font-size:.82rem;color:#ffc46b;cursor:pointer}
+summary{font-weight:600;letter-spacing:.22em;text-transform:uppercase;font-size:.82rem;color:#9beaff;cursor:pointer}
 li{margin:6px 0}
 @media (prefers-reduced-motion:reduce){#talk::before,#talk::after{animation:none}}
 
 /* TikTok-reference dashboard layer */
 .topbar{display:flex;justify-content:space-between;gap:8px;font:600 .68rem/1.4 ui-monospace,Menlo,monospace;
-letter-spacing:.18em;text-transform:uppercase;color:#ffb35c;border-bottom:1px solid #ff9a1f44;padding:8px 2px}
+letter-spacing:.18em;text-transform:uppercase;color:#7fd8ff;border-bottom:1px solid #35c8ff44;padding:8px 2px}
 .dash{display:grid;grid-template-columns:1fr 1fr;gap:10px;text-align:left;margin:12px 0}
-.dash section{border:1px solid #ff9a1f44;background:#1a0b0099;padding:10px;font:600 .68rem/1.7 ui-monospace,Menlo,monospace;
-letter-spacing:.14em;text-transform:uppercase;color:#ffcf99;min-height:104px}
-.dash h2{font-size:.68rem;margin:0 0 6px;color:#ffc46b;letter-spacing:.24em}
-.bar{height:5px;background:#ff9a1f33;margin:5px 0}.bar i{display:block;height:100%;background:#ff9a1f}
+.dash section{border:1px solid #35c8ff44;background:#04162699;padding:10px;font:600 .68rem/1.7 ui-monospace,Menlo,monospace;
+letter-spacing:.14em;text-transform:uppercase;color:#8fd0f2;min-height:104px}
+.dash h2{font-size:.68rem;margin:0 0 6px;color:#9beaff;letter-spacing:.24em}
+.bar{height:5px;background:#35c8ff33;margin:5px 0}.bar i{display:block;height:100%;background:#35c8ff}
 .wave{display:flex;align-items:flex-end;gap:3px;height:38px;margin:8px 0}
-.wave i{flex:1;background:#ffb35c;height:18%;animation:wave 1.1s ease-in-out infinite alternate}
+.wave i{flex:1;background:#7fd8ff;height:18%;animation:wave 1.1s ease-in-out infinite alternate}
 .wave i:nth-child(2n){animation-delay:.15s}.wave i:nth-child(3n){animation-delay:.3s}.wave i:nth-child(4n){animation-delay:.45s}
 @keyframes wave{from{height:12%}to{height:92%}}
-.pills span{display:inline-block;border:1px solid #ff9a1f88;border-radius:999px;padding:1px 7px;margin:2px}
-.metric{border:1px solid #ff9a1f66;background:#1a0b00cc;padding:10px;margin:10px 0;
-font:600 .7rem/1.6 ui-monospace,Menlo,monospace;letter-spacing:.2em;text-transform:uppercase;color:#ffb35c}
-.metric b{display:block;font-size:1.5rem;color:#fff6e8;letter-spacing:.08em}
+.pills span{display:inline-block;border:1px solid #35c8ff88;border-radius:999px;padding:1px 7px;margin:2px}
+.metric{border:1px solid #35c8ff66;background:#041626cc;padding:10px;margin:10px 0;
+font:600 .7rem/1.6 ui-monospace,Menlo,monospace;letter-spacing:.2em;text-transform:uppercase;color:#7fd8ff}
+.metric b{display:block;font-size:1.5rem;color:#eaf9ff;letter-spacing:.08em}
 @media (prefers-reduced-motion:reduce){.wave i{animation:none}}
 </style></head>
 <body><main>
