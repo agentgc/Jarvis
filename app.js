@@ -36,6 +36,10 @@ function speak(text) {
   if (!$("voice").checked || !window.speechSynthesis) return status("Ready");
   speechSynthesis.cancel();
   const u = new SpeechSynthesisUtterance(text);
+  const voices = speechSynthesis.getVoices();
+  u.voice = voices.find(v => /en[-_]GB/i.test(v.lang) && /daniel|male|arthur|george/i.test(v.name))
+    || voices.find(v => /en[-_]GB/i.test(v.lang)) || null;
+  u.rate = 0.96; u.pitch = 0.82;
   u.onstart = () => status("Speaking");
   u.onend = u.onerror = () => status("Ready");
   speechSynthesis.speak(u);
@@ -142,3 +146,8 @@ if (DEMO) banner("Demo mode: backend not connected yet.");
 else if (!$("pw").value) { banner("Enter your Jarvis password in Settings."); $("settings").open = true; }
 load();
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js");
+
+const tickClock = () => { const el = $("clock"); if (el) el.textContent =
+  new Date().toLocaleString("en-US", { weekday: "short", hour: "numeric", minute: "2-digit" }); };
+tickClock(); setInterval(tickClock, 30000);
+if (window.speechSynthesis) speechSynthesis.getVoices();
