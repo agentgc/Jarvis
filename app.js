@@ -86,7 +86,13 @@ async function speak(text) {
   try {
     if (!window.puter?.ai?.txt2speech) throw Error("no puter");
     currentAudio?.pause();
-    currentAudio = await puter.ai.txt2speech(clean, { provider: "elevenlabs", voice: "George" });
+    // Ollie = proven Jarvis library voice; Eldrin = crisp British baritone (George expires Dec 31, 2026)
+    let lastErr;
+    for (const voice of ["jRAAK67SEFE9m7ci5DhD", "6WwXjDDEMyNmFG95zycZ", "George"]) {
+      try { currentAudio = await puter.ai.txt2speech(clean, { provider: "elevenlabs", voice }); lastErr = null; break; }
+      catch (e) { lastErr = e; }
+    }
+    if (lastErr) throw lastErr;
     currentAudio.onended = currentAudio.onerror = () => setMode("idle");
     await currentAudio.play();
     return;
