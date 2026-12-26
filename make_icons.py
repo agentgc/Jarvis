@@ -1,73 +1,81 @@
-"""Generate J.A.R.V.I.S. HUD ring artwork: blue segmented ring, tick marks,
-gold accent arc, dark center. ring.png has no text (HTML overlays it);
-icons bake in the J.A.R.V.I.S. wordmark."""
+"""Generate J.A.R.V.I.S. orange hologram sphere artwork.
+sphere.png has no text (HTML overlays J.A.R.V.I.S.); icons bake the wordmark in."""
 from PIL import Image, ImageDraw, ImageFilter, ImageFont
-import math
+import math, random
 
 FONT = "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"
 
-def ring(size, with_text):
-    s = size * 4
-    img = Image.new("RGB", (s, s), (2, 8, 16))
+def sphere(size, with_text):
+    random.seed(42)
+    s = size * 2
+    img = Image.new("RGB", (s, s), (5, 2, 0))
     cx = cy = s / 2
+    R = s * 0.40
     # ambient glow
-    glow = Image.new("RGB", (s, s), (2, 8, 16))
+    glow = Image.new("RGB", (s, s), (5, 2, 0))
     gd = ImageDraw.Draw(glow)
-    r = s * 0.46
-    gd.ellipse([cx - r, cy - r, cx + r, cy + r], fill=(0, 70, 110))
-    img = Image.blend(img, glow.filter(ImageFilter.GaussianBlur(s * 0.05)), 0.9)
-    d = ImageDraw.Draw(img, "RGBA")
-    cyan = (90, 210, 250, 255)
-    # tick ring
-    for i in range(120):
-        a = math.radians(i * 3)
-        long = i % 10 == 0
-        r1, r2 = s * 0.405, s * (0.445 if long else 0.428)
-        d.line([cx + r1 * math.cos(a), cy + r1 * math.sin(a),
-                cx + r2 * math.cos(a), cy + r2 * math.sin(a)],
-               fill=(140, 225, 255, 200), width=max(2, int(s * (0.006 if long else 0.003))))
-    # outer thin rings
-    for frac, w in [(0.94, 0.010), (0.815, 0.008)]:
-        r = s * frac / 2
-        d.ellipse([cx - r, cy - r, cx + r, cy + r], outline=cyan, width=max(2, int(s * w)))
-    # thick segmented blue band (gradient by segment)
-    r = s * 0.345
-    for i in range(72):
-        a0 = i * 5
-        t = (math.sin(math.radians(a0 - 90)) + 1) / 2  # brighter at top
-        col = (int(30 + 90 * t), int(140 + 90 * t), 255, 255)
-        d.arc([cx - r, cy - r, cx + r, cy + r], a0, a0 + 4.2, fill=col, width=int(s * 0.085))
-    # gold accent arc, left side like the reference
-    r = s * 0.295
-    d.arc([cx - r, cy - r, cx + r, cy + r], 128, 205, fill=(255, 190, 40, 255), width=max(2, int(s * 0.010)))
-    # small gold dots near top of band
-    for a_deg in (-108, -96, -84, -72):
-        a = math.radians(a_deg)
-        rr = s * 0.345
-        x, y = cx + rr * math.cos(a), cy + rr * math.sin(a)
-        dr = s * 0.008
-        d.ellipse([x - dr, y - dr, x + dr, y + dr], fill=(255, 220, 90, 255))
-    # inner ring + dark center
-    r = s * 0.275
-    d.ellipse([cx - r, cy - r, cx + r, cy + r], fill=(3, 14, 26, 255), outline=(170, 235, 255, 255), width=max(2, int(s * 0.006)))
+    gd.ellipse([cx - R * 1.25, cy - R * 1.25, cx + R * 1.25, cy + R * 1.25], fill=(120, 45, 0))
+    img = Image.blend(img, glow.filter(ImageFilter.GaussianBlur(s * 0.06)), 0.9)
+    layer = Image.new("RGBA", (s, s), (0, 0, 0, 0))
+    d = ImageDraw.Draw(layer)
+    tilt = math.radians(18)
+    def proj(x, y, z):
+        # rotate around X then Z for a tilted hologram look
+        y1 = y * math.cos(tilt) - z * math.sin(tilt)
+        z1 = y * math.sin(tilt) + z * math.cos(tilt)
+        a = math.radians(-12)
+        x2 = x * math.cos(a) - y1 * math.sin(a)
+        y2 = x * math.sin(a) + y1 * math.cos(a)
+        return cx + x2 * R, cy + y2 * R, z1
+    def col(z, base=255):
+        t = (z + 1) / 2
+        return (255, int(90 + 130 * t), int(10 + 60 * t), int(60 + 195 * t))
+    # latitude + longitude wireframe
+    for lat in range(-75, 76, 15):
+        pts = []
+        for lon in range(0, 361, 4):
+            la, lo = math.radians(lat), math.radians(lon)
+            pts.append(proj(math.cos(la) * math.sin(lo), math.sin(la), math.cos(la) * math.cos(lo)))
+        for p, q in zip(pts, pts[1:]):
+            d.line([p[0], p[1], q[0], q[1]], fill=col((p[2] + q[2]) / 2), width=max(1, int(s * 0.0022)))
+    for lon in range(0, 360, 15):
+        pts = []
+        for lat in range(-90, 91, 4):
+            la, lo = math.radians(lat), math.radians(lon)
+            pts.append(proj(math.cos(la) * math.sin(lo), math.sin(la), math.cos(la) * math.cos(lo)))
+        for p, q in zip(pts, pts[1:]):
+            d.line([p[0], p[1], q[0], q[1]], fill=col((p[2] + q[2]) / 2), width=max(1, int(s * 0.0022)))
+    # particle sparks on/around the sphere
+    for _ in range(2600):
+        u, v = random.random() * 2 - 1, random.random() * 2 * math.pi
+        rr = math.sqrt(1 - u * u) * random.uniform(0.55, 1.08)
+        x, y, z = proj(rr * math.cos(v), u * random.uniform(0.55, 1.0), rr * math.sin(v) * 0.4)
+        t = random.random()
+        c = (255, int(120 + 120 * t), int(20 + 90 * t), int(90 + 165 * t))
+        rad = random.uniform(0.8, 2.6) * s / 1024
+        d.ellipse([x - rad, y - rad, x + rad, y + rad], fill=c)
+    # tilted orbit rings
+    for scale, ang, alpha in [(1.12, -18, 200), (1.2, 24, 120), (0.98, 55, 90)]:
+        ring = Image.new("RGBA", (s, s), (0, 0, 0, 0))
+        rd = ImageDraw.Draw(ring)
+        rr = R * scale
+        rd.ellipse([cx - rr, cy - rr * 0.32, cx + rr, cy + rr * 0.32],
+                   outline=(255, 150, 30, alpha), width=max(1, int(s * 0.003)))
+        layer.alpha_composite(ring.rotate(ang, resample=Image.BICUBIC, center=(cx, cy)))
+    # bright core: small hot center, glow handled by blur below
+    for frac, c in [(0.055, (255, 160, 30, 200)), (0.030, (255, 230, 170, 255))]:
+        r = s * frac
+        d.ellipse([cx - r, cy - r, cx + r, cy + r], fill=c)
+    img = Image.alpha_composite(img.convert("RGBA"), layer.filter(ImageFilter.GaussianBlur(s * 0.0012))).convert("RGB")
     if with_text:
         text = "J.A.R.V.I.S."
-        font = ImageFont.truetype(FONT, int(s * 0.058))
-        # letter-spaced, stretched horizontally like the movie logo
-        layer = Image.new("RGBA", (s, s), (0, 0, 0, 0))
-        ld = ImageDraw.Draw(layer)
-        spacing = int(s * 0.006)
-        widths = [ld.textlength(ch, font=font) for ch in text]
-        total = sum(widths) + spacing * (len(text) - 1)
-        x = cx - total / 2
-        for ch, w in zip(text, widths):
-            ld.text((x, cy), ch, font=font, fill=(240, 252, 255, 255), anchor="lm")
-            x += w + spacing
-        layer = layer.resize((int(s * 1.18), s), Image.LANCZOS).crop((int(s * 0.09), 0, int(s * 1.09), s))
-        img.paste(Image.alpha_composite(img.convert("RGBA"), layer).convert("RGB"), (0, 0))
+        font = ImageFont.truetype(FONT, int(s * 0.062))
+        d = ImageDraw.Draw(img)
+        d.text((cx, cy + s * 0.30), text, font=font, fill=(255, 244, 224), anchor="mm",
+               stroke_width=max(1, int(s * 0.004)), stroke_fill=(60, 20, 0))
     return img.resize((size, size), Image.LANCZOS)
 
-ring(1024, False).save("ring.png")
+sphere(1024, False).save("sphere.png")
 for size in (180, 192, 512):
-    ring(size, True).save(f"icon-{size}.png")
-print("ring + icons written")
+    sphere(size, True).save(f"icon-{size}.png")
+print("sphere + icons written")
