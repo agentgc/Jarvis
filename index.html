@@ -1,102 +1,182 @@
 <!doctype html>
-<html lang="en"><head>
+<html lang="en">
+<head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self' https:">
-<title>J.A.R.V.I.S.</title>
-<link rel="manifest" href="manifest.webmanifest">
-<link rel="apple-touch-icon" href="icon-180.png">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
+<title>Jarvis</title>
+<meta name="description" content="Jarvis, a personal voice assistant">
+<meta name="theme-color" content="#050b18">
+<meta name="color-scheme" content="dark">
+<meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-title" content="J.A.R.V.I.S.">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<meta name="theme-color" content="#040c18">
-<style>
-*{box-sizing:border-box}[hidden]{display:none!important}
-body{margin:0;min-height:100svh;color:#d8f4ff;font:17px/1.5 "Avenir Next",system-ui,sans-serif;
-padding:env(safe-area-inset-top) 16px env(safe-area-inset-bottom);
-background:
- radial-gradient(circle at 50% 30%,#0b3d5c 0,#062238 34%,#040c18 68%),
- repeating-linear-gradient(0deg,transparent 0 47px,#35c8ff14 47px 48px),
- repeating-linear-gradient(90deg,transparent 0 47px,#35c8ff14 47px 48px),#040c18}
-main{max-width:32rem;margin:auto;text-align:center}
-header{display:flex;justify-content:space-between;align-items:center;padding:14px 2px 4px;
-letter-spacing:.35em;text-transform:uppercase}
-h1{font-size:1.15rem;margin:0;font-weight:600;color:#eaf9ff;text-shadow:0 0 14px #35c8ff}
-header img{width:42px;height:42px;border-radius:50%;box-shadow:0 0 18px #35c8ff88}
-.sub{margin:0;color:#7fd8ff;font-size:.72rem;letter-spacing:.42em;text-transform:uppercase}
-#banner{border:1px solid #35c8ff88;background:#35c8ff14;border-radius:4px;padding:8px;font-size:.9rem;
-clip-path:polygon(10px 0,100% 0,100% calc(100% - 10px),calc(100% - 10px) 100%,0 100%,0 10px)}
-/* J.A.R.V.I.S. blue hologram talk button */
-#talk{position:relative;width:min(84vw,340px);height:min(84vw,340px);border-radius:50%;margin:22px auto 6px;display:block;
-border:none;color:#f2fcff;font-size:1.35rem;font-weight:700;letter-spacing:.14em;touch-action:manipulation;cursor:pointer;
-background:url("sphere.png") center/cover no-repeat #020810;
-box-shadow:0 0 70px #1899d655;text-shadow:0 0 12px #35c8ff,0 1px 6px #000}
-#talk.live{box-shadow:0 0 110px #35c8ff88,0 0 70px #35c8ff88;color:#eaf9ff}
-#status{letter-spacing:.3em;text-transform:uppercase;color:#9beaff;font-size:.8rem;margin:8px 0}
-#live{color:#bdefff;min-height:1.4em}
-button,input{font:inherit;color:#d8f4ff;background:#062238cc;border:1px solid #35c8ff77;border-radius:4px;padding:10px 14px}
-button{text-transform:uppercase;letter-spacing:.12em;font-size:.85rem;cursor:pointer}
-button:active{background:#0a4d73}
-button:focus-visible,input:focus-visible,summary:focus-visible{outline:2px solid #9beaff;outline-offset:2px}
-form{display:flex;gap:8px}form input{flex:1;min-width:0}
-#log,details{text-align:left}#log{max-height:30vh;overflow:auto}
-#log p{margin:8px 0;white-space:pre-wrap}.me{color:#8fd0f2}
-details{border:1px solid #35c8ff44;background:#04162699;margin:10px 0;padding:12px 14px;
-clip-path:polygon(12px 0,100% 0,100% calc(100% - 12px),calc(100% - 12px) 100%,0 100%,0 12px)}
-summary{font-weight:600;letter-spacing:.22em;text-transform:uppercase;font-size:.82rem;color:#9beaff;cursor:pointer}
-li{margin:6px 0}
-@media (prefers-reduced-motion:reduce){#talk::before,#talk::after{animation:none}}
-
-/* TikTok-reference dashboard layer */
-.topbar{display:flex;justify-content:space-between;gap:8px;font:600 .68rem/1.4 ui-monospace,Menlo,monospace;
-letter-spacing:.18em;text-transform:uppercase;color:#7fd8ff;border-bottom:1px solid #35c8ff44;padding:8px 2px}
-.dash{display:grid;grid-template-columns:1fr 1fr;gap:10px;text-align:left;margin:12px 0}
-.dash section{border:1px solid #35c8ff44;background:#04162699;padding:10px;font:600 .68rem/1.7 ui-monospace,Menlo,monospace;
-letter-spacing:.14em;text-transform:uppercase;color:#8fd0f2;min-height:104px}
-.dash h2{font-size:.68rem;margin:0 0 6px;color:#9beaff;letter-spacing:.24em}
-.bar{height:5px;background:#35c8ff33;margin:5px 0}.bar i{display:block;height:100%;background:#35c8ff}
-.wave{display:flex;align-items:flex-end;gap:3px;height:38px;margin:8px 0}
-.wave i{flex:1;background:#7fd8ff;height:18%;animation:wave 1.1s ease-in-out infinite alternate}
-.wave i:nth-child(2n){animation-delay:.15s}.wave i:nth-child(3n){animation-delay:.3s}.wave i:nth-child(4n){animation-delay:.45s}
-@keyframes wave{from{height:12%}to{height:92%}}
-.pills span{display:inline-block;border:1px solid #35c8ff88;border-radius:999px;padding:1px 7px;margin:2px}
-.metric{border:1px solid #35c8ff66;background:#041626cc;padding:10px;margin:10px 0;
-font:600 .7rem/1.6 ui-monospace,Menlo,monospace;letter-spacing:.2em;text-transform:uppercase;color:#7fd8ff}
-.metric b{display:block;font-size:1.5rem;color:#eaf9ff;letter-spacing:.08em}
-@media (prefers-reduced-motion:reduce){.wave i{animation:none}}
-
-#orb{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
-#talkText{position:relative;z-index:2}
-#talk{background:#020810}
-</style><script src="https://js.puter.com/v2/"></script>
+<meta name="apple-mobile-web-app-title" content="Jarvis">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<link rel="manifest" href="./manifest.webmanifest">
+<link rel="icon" href="./icons/icon-192.png" type="image/png">
+<link rel="apple-touch-icon" href="./icons/apple-touch-icon.png">
+<link rel="preconnect" href="https://js.puter.com">
+<link rel="stylesheet" href="./styles.css">
 </head>
-<body><main>
-<header><h1>J.A.R.V.I.S.</h1><img src="icon-192.png" alt="J.A.R.V.I.S. hologram"></header>
-<p class="sub">Just A Rather Very Intelligent System</p>
-<div class="topbar"><span>● System online</span><span id="clock">--:--</span></div>
-<p id="banner" hidden></p>
-<button id="talk" aria-label="Tap to talk to Jarvis"><canvas id="orb" width="680" height="680"></canvas><span id="talkText">J.A.R.V.I.S.</span></button>
-<p class="sub">Tap the hologram to talk</p>
-<p id="status" role="status">Ready</p>
-<p id="live" aria-live="polite"></p>
-<div class="dash">
-<section><h2>Status</h2>Voice interface<div class="bar"><i style="width:82%"></i></div>Daily brief 07:30<div class="bar"><i style="width:64%"></i></div>Backend link<div class="bar"><i style="width:22%"></i></div></section>
-<section><h2>Audio</h2><div class="wave"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div><div class="pills"><span>Mic</span><span>Voice</span><span>Calls</span></div></section>
-</div>
-<div class="metric">Next daily brief<b>07:30 AM</b>America/Chicago</div>
-<div id="log" aria-live="polite"></div>
-<form id="ask"><input id="text" placeholder="Type to Jarvis" aria-label="Message to Jarvis"><button>Send</button></form>
-<p><button id="call">Call me</button> <button id="quietBtn">Stop talking</button></p>
-<details open><summary>Daily brief</summary><p id="brief"></p></details>
-<details><summary>Calendar today</summary><p id="calendar"></p></details>
-<details><summary>Tasks and reminders</summary><ul id="reminders"></ul><p>Say “remind me to…” to add one.</p></details>
-<details id="settings"><summary>Settings</summary>
-<p><label><input type="checkbox" id="voice"> Speak replies</label></p>
-<p><label>Jarvis password <input type="password" id="pw" autocomplete="current-password"></label></p>
-<p><label>No calls from <input type="time" id="qs" value="21:00"></label> <label>until <input type="time" id="qe" value="07:00"></label> (Chicago time)</p>
-<p><button id="save">Save settings</button> <button id="refresh">Refresh panels</button></p>
-<p><button id="kill">Turn all calls off</button></p>
-</details>
+<body data-state="idle">
+<a class="skip" href="#input">Skip to message box</a>
+
+<header class="top">
+  <div class="top-time">
+    <time id="clock" class="clock">--:--</time>
+    <span id="date" class="date"></span>
+  </div>
+  <button id="wx-mini" class="wx-mini" type="button" data-open="brief" aria-label="Weather, open brief">Weather not loaded</button>
+  <div class="top-actions">
+    <button id="btn-wall" class="ibtn" type="button" aria-label="Wall mode" title="Wall mode">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V5h4M20 9V5h-4M4 15v4h4M20 15v4h-4"/></svg>
+    </button>
+    <button id="btn-settings" class="ibtn" type="button" aria-label="Settings" title="Settings">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></svg>
+    </button>
+  </div>
+</header>
+
+<main class="deck">
+  <aside class="col col-left" aria-label="Brief, status and audio">
+    <section class="panel" id="panel-brief" aria-labelledby="h-brief" tabindex="-1">
+      <header class="p-head"><h2 id="h-brief">Brief</h2><button class="link" type="button" data-act="brief">Read it to me</button><button class="p-close" type="button" aria-label="Close panel">Close</button></header>
+      <div id="wx" class="wx"></div>
+      <div id="brief-tasks"></div>
+      <p id="brief-note" class="note"></p>
+    </section>
+    <section class="panel" id="panel-status" aria-labelledby="h-status" tabindex="-1">
+      <header class="p-head"><h2 id="h-status">Status</h2><button id="btn-signin" class="link" type="button" hidden>Sign in to Puter</button><button class="p-close" type="button" aria-label="Close panel">Close</button></header>
+      <dl id="status-list" class="rows"></dl>
+      <p class="note">The last four need a backend, which doesn’t exist yet.</p>
+    </section>
+    <section class="panel" id="panel-audio" aria-labelledby="h-audio" tabindex="-1">
+      <header class="p-head"><h2 id="h-audio">Audio</h2><button class="link" type="button" data-act="test-voice">Test voice</button><button class="p-close" type="button" aria-label="Close panel">Close</button></header>
+      <div class="meter"><span>Mic</span><span class="bar"><i id="m-mic"></i></span><span id="m-mic-t" class="num">off</span></div>
+      <div class="meter"><span>Voice</span><span class="bar"><i id="m-out"></i></span><span id="m-out-t" class="num">off</span></div>
+      <dl id="audio-list" class="rows"></dl>
+    </section>
+  </aside>
+
+  <section class="stage" aria-label="Assistant">
+    <button id="orb" class="orb" type="button" aria-describedby="caption"><canvas id="orb-canvas" aria-hidden="true"></canvas><span id="orb-label" class="sr">Talk to Jarvis</span></button>
+    <ul id="boot" class="boot" aria-hidden="true"></ul>
+    <p id="caption" class="caption"></p>
+    <button id="btn-cancel" class="cancel" type="button" hidden>Cancel</button>
+    <div id="wall-info" class="wall-info" aria-hidden="true">
+      <div id="wall-clock" class="wall-clock"></div>
+      <div id="wall-date" class="wall-date"></div>
+      <div id="wall-wx" class="wall-wx"></div>
+      <ul id="wall-tasks" class="wall-tasks"></ul>
+      <p id="wall-reply" class="wall-reply"></p>
+    </div>
+  </section>
+
+  <section class="talk" aria-label="Conversation">
+    <div id="chat" class="chat" role="log" aria-live="off" tabindex="0" aria-label="Conversation"></div>
+    <div id="chips" class="chips" role="group" aria-label="Quick actions"></div>
+    <form id="composer" class="composer" autocomplete="off">
+      <label class="sr" for="input">Message Jarvis</label>
+      <textarea id="input" rows="1" placeholder="Message Jarvis" enterkeyhint="send" maxlength="8000"></textarea>
+      <button id="btn-send" class="send" type="submit" aria-label="Send"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5M6 11l6-6 6 6"/></svg></button>
+    </form>
+  </section>
+
+  <aside class="col col-right" aria-label="Tasks, memory and log">
+    <section class="panel" id="panel-tasks" aria-labelledby="h-tasks" tabindex="-1">
+      <header class="p-head"><h2 id="h-tasks">Tasks</h2><button id="btn-clear-done" class="link" type="button" hidden>Clear done</button><button class="p-close" type="button" aria-label="Close panel">Close</button></header>
+      <form id="task-form" class="inline"><label class="sr" for="task-in">New task</label><input id="task-in" type="text" maxlength="300" placeholder="Call Mike tomorrow at 3pm" autocomplete="off"><button type="submit">Add</button></form>
+      <ul id="task-list" class="list"></ul>
+      <p class="note">Due alerts only show while Jarvis is open.</p>
+    </section>
+    <section class="panel" id="panel-memory" aria-labelledby="h-memory" tabindex="-1">
+      <header class="p-head"><h2 id="h-memory">Learned facts</h2><span id="fact-count" class="num"></span><button class="p-close" type="button" aria-label="Close panel">Close</button></header>
+      <form id="fact-form" class="inline"><label class="sr" for="fact-in">New fact</label><input id="fact-in" type="text" maxlength="400" placeholder="Something to remember" autocomplete="off"><button type="submit">Add</button></form>
+      <ul id="fact-list" class="list"></ul>
+    </section>
+    <section class="panel" id="panel-log" aria-labelledby="h-log" tabindex="-1">
+      <header class="p-head"><h2 id="h-log">Activity log</h2><button id="btn-clear-log" class="link" type="button">Clear</button><button class="p-close" type="button" aria-label="Close panel">Close</button></header>
+      <ol id="log-list" class="log"></ol>
+    </section>
+  </aside>
 </main>
-<script src="config.js"></script><script src="app.js"></script>
-</body></html>
+
+<nav class="tabs" aria-label="Panels">
+  <button type="button" data-open="brief">Brief</button>
+  <button type="button" data-open="tasks">Tasks</button>
+  <button type="button" data-open="memory">Memory</button>
+  <button type="button" data-open="audio">Audio</button>
+  <button type="button" data-open="status">Status</button>
+  <button type="button" data-open="log">Log</button>
+</nav>
+<div id="scrim" class="scrim" hidden></div>
+<button id="wall-exit" class="wall-exit" type="button">Exit wall mode</button>
+
+<dialog id="dlg-settings" class="dlg" aria-labelledby="h-set">
+  <form method="dialog" class="dlg-head"><h2 id="h-set">Settings</h2><button class="link" value="close">Done</button></form>
+  <div class="dlg-body" id="settings-body">
+    <fieldset><legend>Voice</legend>
+      <label>Speak replies<select data-set="speak"><option value="always">Always</option><option value="voice">Only when I talk to it</option><option value="never">Never</option></select></label>
+      <label>Voice source<select data-set="ttsEngine"><option value="elevenlabs">ElevenLabs through Puter</option><option value="device">This device's voice</option></select></label>
+      <label>ElevenLabs voice<select data-set="voice"><option value="ollie">Ollie</option><option value="eldrin">Eldrin</option><option value="custom">Custom voice ID</option></select></label>
+      <label data-when="voice=custom">Custom voice ID<input data-set="voiceId" type="text" spellcheck="false" autocapitalize="off" maxlength="64"></label>
+      <label>ElevenLabs model<select data-set="ttsModel"><option value="eleven_multilingual_v2">Multilingual v2 (Puter default)</option><option value="eleven_flash_v2_5">Flash v2.5 (faster)</option><option value="eleven_v3">v3</option></select></label>
+      <label>Speed <output data-out="speed"></output><input data-set="speed" type="range" min="0.7" max="1.2" step="0.05"></label>
+      <label>Stability <output data-out="stability"></output><input data-set="stability" type="range" min="0" max="1" step="0.05"></label>
+      <label>Device voice<select data-set="deviceVoice" id="device-voices"><option value="">Best British voice available</option></select></label>
+      <div class="btns"><button type="button" data-act="test-voice">Test voice</button><button type="button" data-act="find-voices">Look up voice IDs</button></div>
+      <p class="note" id="voice-note"></p>
+    </fieldset>
+    <fieldset><legend>Listening</legend>
+      <label>Speech to text<select data-set="sttEngine"><option value="puter">Puter transcription</option><option value="browser">Browser speech recognition</option></select></label>
+      <label class="check"><input data-set="followUp" type="checkbox"> Keep listening after each spoken reply</label>
+      <label>Follow-up window <output data-out="followUpSec"></output><input data-set="followUpSec" type="range" min="3" max="15" step="1"></label>
+      <label>Pause before sending <output data-out="silenceMs"></output><input data-set="silenceMs" type="range" min="600" max="3000" step="100"></label>
+      <label>Mic sensitivity <output data-out="sensitivity"></output><input data-set="sensitivity" type="range" min="0.5" max="2" step="0.1"></label>
+    </fieldset>
+    <fieldset><legend>Brain</legend>
+      <label>What Jarvis calls you<input data-set="userName" type="text" maxlength="60" autocomplete="off"></label>
+      <label>AI model<input data-set="model" type="text" list="models" placeholder="Puter default" spellcheck="false" autocapitalize="off" maxlength="120"></label>
+      <datalist id="models"></datalist>
+      <div class="btns"><button type="button" data-act="load-models">Load model list</button></div>
+      <label>Reply length<select data-set="length"><option value="short">Short</option><option value="normal">Normal</option><option value="detailed">Detailed</option></select></label>
+      <label class="check"><input data-set="learn" type="checkbox"> Learn facts from conversation</label>
+    </fieldset>
+    <fieldset><legend>Display</legend>
+      <label>Motion<select data-set="motion"><option value="auto">Follow device setting</option><option value="full">Full</option><option value="reduced">Reduced</option></select></label>
+      <label>Orb quality<select data-set="quality"><option value="auto">Automatic</option><option value="high">High</option><option value="low">Low, saves battery</option></select></label>
+    </fieldset>
+    <fieldset><legend>Data</legend>
+      <div class="btns"><button type="button" data-act="export">Export memory</button><button type="button" data-act="import">Import memory</button><button type="button" data-act="rescan">Look for older Jarvis data</button></div>
+      <label class="check"><input id="export-chat" type="checkbox"> Include conversation and log in the export</label>
+      <div class="btns"><button type="button" data-act="clear-chat">Clear conversation</button><button type="button" data-act="sign-out">Sign out of Puter</button><button type="button" class="danger" data-act="erase">Erase everything</button></div>
+      <p class="note">Memory, tasks and chat are stored only in this browser. Messages and voice go to Puter and the AI providers it uses when you talk to Jarvis.</p>
+      <p class="note" id="about"></p>
+    </fieldset>
+  </div>
+</dialog>
+
+<dialog id="dlg-import" class="dlg small" aria-labelledby="h-imp">
+  <form method="dialog" class="dlg-head"><h2 id="h-imp">Import memory</h2><button class="link" value="close">Cancel</button></form>
+  <div class="dlg-body">
+    <label>Export file<input id="imp-file" type="file" accept="application/json,.json,text/plain"></label>
+    <label>Or paste its contents<textarea id="imp-text" rows="4" spellcheck="false"></textarea></label>
+    <p id="imp-info" class="note" role="status"></p>
+    <div class="btns"><button id="imp-merge" type="button" disabled>Merge with current</button><button id="imp-replace" type="button" class="danger" disabled>Replace current</button></div>
+  </div>
+</dialog>
+
+<dialog id="dlg-ask" class="dlg small" aria-labelledby="ask-title">
+  <form method="dialog" class="dlg-body">
+    <h2 id="ask-title"></h2><p id="ask-text"></p>
+    <label id="ask-field" hidden><span class="sr">Value</span><textarea id="ask-input" rows="3"></textarea></label>
+    <div class="btns"><button value="no">Cancel</button><button id="ask-ok" value="yes">OK</button></div>
+  </form>
+</dialog>
+
+<div id="toasts" class="toasts" role="status" aria-live="polite"></div>
+<div id="live" class="sr" aria-live="polite"></div>
+<noscript><p class="noscript">Jarvis needs JavaScript turned on.</p></noscript>
+<script src="./app.js" defer></script>
+</body>
+</html>

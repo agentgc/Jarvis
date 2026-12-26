@@ -1,16 +1,64 @@
-const CACHE = "jarvis-v9";
-const SHELL = ["./", "index.html", "app.js", "config.js", "manifest.webmanifest",
-  "icon-180.png", "icon-192.png", "icon-512.png", "sphere.png"];
-self.addEventListener("install", e => e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL)).then(() => self.skipWaiting())));
-self.addEventListener("activate", e => e.waitUntil(caches.keys()
-  .then(keys => Promise.all(keys.filter(k => k.startsWith("jarvis-") && k !== CACHE).map(k => caches.delete(k))))
-  .then(() => self.clients.claim())));
-// Network first so updates show up; cache when offline. Server calls are never cached.
-self.addEventListener("fetch", e => {
-  const url = new URL(e.request.url);
-  if (e.request.method !== "GET" || url.origin !== location.origin) return;
-  e.respondWith(fetch(e.request).then(r => {
-    if (r.ok) { const copy = r.clone(); e.waitUntil(caches.open(CACHE).then(c => c.put(e.request, copy))); }
-    return r;
-  }).catch(() => caches.match(e.request, { ignoreSearch: true })));
+/* Jarvis v10 service worker.
+ * The whole app shell is served from one versioned cache, so index.html, app.js and
+ * styles.css can never be mixed across versions. Bump VERSION on every deploy.
+ *
+ * username.github.io is ONE origin shared by every project page you publish, and so is its
+ * cache storage. This worker only ever deletes caches that carry its own prefix.
+ */
+'use strict';
+const VERSION = '10.0.0';
+const PREFIX = 'jarvis-shell-';
+const CACHE = PREFIX + VERSION;
+const CORE = ['./index.html', './styles.css', './app.js', './manifest.webmanifest'];
+const OPTIONAL = ['./icons/icon-192.png', './icons/icon-512.png', './icons/icon-maskable-512.png', './icons/apple-touch-icon.png'];
+const url = (p) => new URL(p, self.registration.scope).href;
+const fresh = (p) => new Request(url(p), { cache: 'reload' });
+
+self.addEventListener('install', (event) => {
+  event.waitUntil((async () => {
+    const before = await caches.keys();
+    const cache = await caches.open(CACHE);
+    await cache.addAll(CORE.map(fresh));                 // all or nothing
+    await Promise.all(OPTIONAL.map((p) => cache.add(fresh(p)).catch(() => {})));
+    // First v10 install replaces v9 straight away, because v9 has no "update ready" button.
+    // Later updates wait until the person accepts, so a conversation is never cut off.
+    const hasOwnOlder = before.some((k) => k.startsWith(PREFIX) && k !== CACHE);
+    if (!hasOwnOlder) await self.skipWaiting();
+  })());
+});
+
+self.addEventListener('activate', (event) => {
+  event.waitUntil((async () => {
+    for (const k of await caches.keys()) if (k.startsWith(PREFIX) && k !== CACHE) await caches.delete(k);
+    await self.clients.claim();
+  })());
+});
+
+self.addEventListener('message', (event) => {
+  if (event.data === 'SKIP_WAITING') self.skipWaiting();
+  if (event.data === 'VERSION' && event.ports[0]) event.ports[0].postMessage(VERSION);
+});
+
+self.addEventListener('fetch', (event) => {
+  const req = event.request;
+  if (req.method !== 'GET') return;
+  const u = new URL(req.url);
+  // Puter, weather and everything else off-origin always goes straight to the network.
+  if (u.origin !== self.location.origin || !u.href.startsWith(self.registration.scope)) return;
+
+  event.respondWith((async () => {
+    const cache = await caches.open(CACHE);
+    const isAppPage = req.mode === 'navigate' && (u.pathname.endsWith('/') || u.pathname.endsWith('/index.html'));
+    const hit = await cache.match(isAppPage ? url('./index.html') : req, { ignoreSearch: true });
+    if (hit) return hit;
+    try {
+      return await fetch(req);
+    } catch (err) {
+      if (req.mode === 'navigate') {
+        const page = await cache.match(url('./index.html'));
+        if (page) return page;
+      }
+      return Response.error();
+    }
+  })());
 });
