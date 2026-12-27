@@ -6,7 +6,7 @@
  * cache storage. This worker only ever deletes caches that carry its own prefix.
  */
 'use strict';
-const VERSION = '10.0.1';
+const VERSION = '10.1.0';
 const PREFIX = 'jarvis-shell-';
 const CACHE = PREFIX + VERSION;
 const CORE = ['./index.html', './styles.css', './app.js', './brian-voice.js', './manifest.webmanifest'];
@@ -43,7 +43,7 @@ self.addEventListener('fetch', (event) => {
   const req = event.request;
   if (req.method !== 'GET') return;
   const u = new URL(req.url);
-  // Puter, weather and everything else off-origin always goes straight to the network.
+  // APIs, weather and everything else off-origin always goes straight to the network.
   if (u.origin !== self.location.origin || !u.href.startsWith(self.registration.scope)) return;
 
   event.respondWith((async () => {

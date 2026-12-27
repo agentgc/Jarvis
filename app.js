@@ -1,8 +1,9 @@
-/* Jarvis v10.0.0
- * One file, no build step, no dependencies except Puter.js (loaded at runtime).
+/* Jarvis v10.1.0
+ * One file, no build step, no dependencies. Brain/voice use Gavin's own free API keys
+ * (Gemini, Groq, Fish Audio), entered in Settings and stored only in this browser.
  *
  * Sections:  1 Config  2 Utilities  3 Store  4 v9 importer  5 Text parsing  6 Orb
- *            7 Audio   8 Listener   9 Speaker 10 Puter      11 Brain       12 Weather
+ *            7 Audio   8 Listener   9 Speaker 10 APIs       11 Brain       12 Weather
  *            13 Commands 14 UI      15 Conversation 16 Settings and data   17 Boot
  *
  * "UNVERIFIED" in a comment marks behaviour that is documented or expected, but was not
@@ -12,26 +13,19 @@
 'use strict';
 
 /* ───────────────────────── 1. Config ───────────────────────── */
-const VERSION = '10.0.0';
-const PUTER_SRC = 'https://js.puter.com/v2/';
+const VERSION = '10.1.0';
 const PLACE = { name: 'The Woodlands, TX', lat: 30.1658, lon: -95.4613, tz: 'America/Chicago' };
 
-// UNVERIFIED: these IDs come from a public ElevenLabs voice directory, not from your v9 code.
-// "Look up voice IDs" in Settings replaces them if Puter's own list has a match, and v9's
-// saved ID is picked up by the importer when it finds one.
-const VOICES = {
-  ollie: { name: 'Ollie', id: 'jRAAK67SEFE9m7ci5DhD' },
-  eldrin: { name: 'Eldrin', id: '6WwXjDDEMyNmFG95zycZ' },
-};
-const MODEL_HINTS = ['gpt-6-luna', 'openai/gpt-5.5', 'x-ai/grok-4.3']; // seen in Puter's docs, Dec 2026
+const BRIAN_ID = '65c0b8155c464a648161af8877404f11'; // Brian British, Fish Audio voice library
 
 const DEFAULTS = {
-  speak: 'always', ttsEngine: 'elevenlabs', voice: 'ollie', voiceId: '', ttsModel: 'eleven_multilingual_v2',
-  speed: 1, stability: 0.5, deviceVoice: '',
-  sttEngine: 'puter', followUp: true, followUpSec: 6, silenceMs: 1200, sensitivity: 1,
-  userName: '', model: '', length: 'short', learn: true,
-  motion: 'auto', quality: 'auto',
+  speak: 'always', ttsEngine: 'fish', speed: 1, deviceVoice: '',
+  sttEngine: 'auto', followUp: true, followUpSec: 6, silenceMs: 1200, sensitivity: 1,
+  userName: '', geminiModel: 'gemini-3.5-flash-lite', groqModel: 'openai/gpt-oss-120b',
+  length: 'short', learn: true, motion: 'auto', quality: 'auto',
+  geminiKey: '', groqKey: '', fishKey: '',
 };
+const KEY_FIELDS = ['geminiKey', 'groqKey', 'fishKey'];
 const LIMITS = { facts: 400, tasks: 500, log: 200, chat: 80, factText: 400, taskText: 300 };
 const CONNECT_MS = 45000;   // longest wait for the next piece of a reply
 const STT_MS = 40000;
@@ -133,11 +127,11 @@ function cleanSettings(v) {
   if (!isObj(v)) return out;
   for (const k of Object.keys(DEFAULTS)) if (typeof v[k] === typeof DEFAULTS[k]) out[k] = typeof v[k] === 'string' ? v[k].slice(0, 200) : v[k];
   const pick = (k, list) => { if (!list.includes(out[k])) out[k] = DEFAULTS[k]; };
-  pick('speak', ['always', 'voice', 'never']); pick('ttsEngine', ['elevenlabs', 'device']); pick('voice', ['ollie', 'eldrin', 'custom']);
-  pick('sttEngine', ['puter', 'browser']); pick('length', ['short', 'normal', 'detailed']);
+  pick('speak', ['always', 'voice', 'never']); pick('ttsEngine', ['fish', 'device']);
+  pick('sttEngine', ['auto', 'browser', 'groq']); pick('length', ['short', 'normal', 'detailed']);
   pick('motion', ['auto', 'full', 'reduced']); pick('quality', ['auto', 'high', 'low']);
   const num = (k, a, b) => { out[k] = Number.isFinite(out[k]) ? clamp(out[k], a, b) : DEFAULTS[k]; };
-  num('speed', 0.7, 1.2); num('stability', 0, 1); num('followUpSec', 3, 15); num('silenceMs', 600, 3000); num('sensitivity', 0.5, 2);
+  num('speed', 0.7, 1.2); num('followUpSec', 3, 15); num('silenceMs', 600, 3000); num('sensitivity', 0.5, 2);
   return out;
 }
 function cleanFact(f) {
@@ -303,10 +297,9 @@ function findOldData() {
     return hit;
   };
   for (const key of keys) {
-    if (key.startsWith('jarvis10.') || /puter/i.test(key)) continue;
+    if (key.startsWith('jarvis10.') || !/jarvis/i.test(key)) continue;
     if (!/jarvis/i.test(key) && !GENERIC.test(key)) continue;
     const raw = localStorage.getItem(key) || '';
-    if (/voice/i.test(key) && /^[A-Za-z0-9]{20}$/.test(raw)) { found.voiceId = raw; found.keys.push(key); continue; }
     let v; try { v = JSON.parse(raw); } catch { continue; }
     if (v === null || typeof v !== 'object') continue;
     const before = found.facts.length + found.tasks.length;
@@ -315,8 +308,6 @@ function findOldData() {
     else if (FACT.test(bare)) take('facts', v, 0);
     else if (isObj(v) && !SKIP.test(bare)) {
       walk(v, 0);
-      const id = v.voiceId ?? (isObj(v.settings) ? v.settings.voiceId : null);
-      if (typeof id === 'string' && /^[A-Za-z0-9]{20}$/.test(id)) found.voiceId = id;
     }
     if (found.facts.length + found.tasks.length > before) found.keys.push(key);
   }
@@ -332,9 +323,6 @@ function importOldData() {
   for (const t of o.tasks.map(cleanTask)) {
     if (!t || Store.data.tasks.length >= LIMITS.tasks || Store.data.tasks.some((x) => norm(x.title) === norm(t.title) && x.done === t.done)) continue;
     Store.data.tasks.push({ ...t, id: uid('t'), alerted: isLate(t) }); tasks++;
-  }
-  if (o.voiceId && !Object.values(VOICES).some((v) => v.id === o.voiceId) && !S().voiceId) {
-    Object.assign(S(), { voice: 'custom', voiceId: o.voiceId }); Store.save('settings');
   }
   if (facts) Store.save('facts');
   if (tasks) Store.save('tasks');
@@ -751,9 +739,10 @@ const Listener = {
     return { rec, sr, any: rec || sr };
   },
   engine() {
-    const s = this.supported();
-    if (S().sttEngine === 'browser' && s.sr) return 'browser';
-    return s.rec ? 'puter' : s.sr ? 'browser' : null;
+    const s = this.supported(), want = S().sttEngine;
+    if (want === 'groq') return s.rec ? 'groq' : s.sr ? 'browser' : null;
+    if (want === 'browser') return s.sr ? 'browser' : s.rec ? 'groq' : null;
+    return s.sr ? 'browser' : s.rec ? 'groq' : null;   // auto: browser recognition first
   },
   /** Resolves to { text } or { silent: true } or { cancelled: true }. Rejects with a readable Error. */
   async listen({ waitMs = 8000, onPhase = () => {}, onInterim = () => {} } = {}) {
@@ -820,7 +809,7 @@ const Listener = {
       if (blob.size < 800) return { silent: true };
       onPhase('transcribing');
       job.finish = null; let abort; const cancelled = new Promise((r) => { abort = () => r({ cancelled: true }); }); job.cancel = abort;
-      const text = await Promise.race([Puter.transcribe(blob, mime), cancelled]);
+      const text = await Promise.race([Api.transcribe(blob, mime), cancelled]);
       if (job.cancelled || isObj(text)) return { cancelled: true };
       return text ? { text } : { silent: true };
     } finally { clearInterval(timer); if (src) { try { src.disconnect(); } catch { /* gone */ } } release(); }
@@ -851,7 +840,8 @@ const Listener = {
 
 /* ───────────────────────── 9. Speaker ───────────────────────── */
 // Speaks sentence by sentence while the reply is still arriving. The next clip is fetched while
-// the current one plays. ElevenLabs falls back to the device voice, and then to text only.
+// the current one plays. Embedded Brian clips play first, then live Fish Audio Brian,
+// then the device voice, then text only.
 class Speech {
   constructor(onStart) { this.onStart = onStart; this.queue = []; this.buf = ''; this.closed = false; this.dead = false; this.first = true; this.started = false; this.wake = null; this.failed = ''; this.done = this.run(); }
   push(delta) { this.buf += delta; this.split(false); }
@@ -876,7 +866,7 @@ class Speech {
     const text = speakable(raw); if (!/[\p{L}\p{N}]/u.test(text)) return;
     this.first = false; this.queue.push({ text, clip: null }); this.prefetch(); if (this.wake) this.wake();
   }
-  prefetch() { for (const it of this.queue.slice(0, 2)) if (!it.clip && Speaker.engine() === 'elevenlabs') { it.clip = Speaker.synth(it.text); it.clip.catch(() => {}); } }
+  prefetch() { for (const it of this.queue.slice(0, 2)) if (!it.clip && Speaker.engine() === 'fish') { it.clip = Speaker.synth(it.text); it.clip.catch(() => {}); } }
   async run() {
     await null;
     while (!this.dead) {
@@ -890,7 +880,7 @@ class Speech {
           try { await Speaker.playClip({ src: window.BRIAN_CLIPS[brianKey] }, begin); played = true; Speaker.lastEngine = 'brian'; }
           catch (e) { if (e.code === 'locked') throw e; }
         }
-        if (!played && Speaker.engine() === 'elevenlabs') {
+        if (!played && Speaker.engine() === 'fish') {
           const clipP = it.clip || Speaker.synth(it.text); this.prefetch();
           try { const clip = await clipP; if (this.dead) break; await Speaker.playClip(clip, begin); played = true; }
           catch (e) { if (this.dead) break; if (e.code === 'locked') throw e; Speaker.demote(e); }
@@ -903,9 +893,8 @@ class Speech {
 }
 const Speaker = {
   current: null, source: null, end: null, demotedUntil: 0, lastError: '', lastEngine: '', pulse: 0, el: null,
-  engine() { return S().ttsEngine === 'elevenlabs' && Puter.usable() && Date.now() > this.demotedUntil ? 'elevenlabs' : 'device'; },
-  voiceId() { const s = S(); return s.voice === 'custom' ? (s.voiceId.trim() || VOICES.ollie.id) : ((Store.data.meta.voiceIds || {})[s.voice] || VOICES[s.voice].id); },
-  voiceName() { return S().voice === 'custom' ? 'Custom voice' : VOICES[S().voice].name; },
+  engine() { return S().ttsEngine === 'fish' && S().fishKey.trim() && Date.now() > this.demotedUntil ? 'fish' : 'device'; },
+  voiceName() { return 'Brian (Fish Audio)'; },
   begin(onStart) { this.stop(); this.current = new Speech(onStart); return this.current; },
   stop() { const c = this.current; this.current = null; if (c) c.stop(); else this.hush(); },
   hush() {
@@ -915,44 +904,35 @@ const Speaker = {
     if (this.end) { const e = this.end; this.end = null; e(); }
   },
   demote(e) {
-    const info = Puter.explain(e);
+    const info = Api.explain(e, 'Fish Audio');
     this.lastError = info.short;
-    this.demotedUntil = Date.now() + (info.kind === 'funds' ? 30 * 6e4 : 2 * 6e4);
-    log(`ElevenLabs voice failed (${info.short}). Using the device voice for now.`, 'warn');
+    this.demotedUntil = Date.now() + (info.kind === 'funds' || info.kind === 'auth' ? 30 * 6e4 : 2 * 6e4);
+    log(`Brian voice failed (${info.short}). Using the device voice for now.`, 'warn');
     UI.status();
   },
   async synth(text) {
-    const s = S();
-    const base = { provider: 'elevenlabs', model: s.ttsModel, voice: this.voiceId() };
-    // UNVERIFIED: field names inside voice_settings follow the ElevenLabs API; if Puter rejects
-    // them the same sentence is requested again without tuning.
-    const tuned = { ...base, voice_settings: { stability: s.stability, similarity_boost: 0.75, speed: s.speed } };
-    let audio;
-    try { audio = await withTimeout(window.puter.ai.txt2speech(text, tuned), TTS_MS, 'The voice'); }
-    catch (e) {
-      const k = Puter.explain(e).kind;
-      if (k !== 'other' && k !== 'model') throw e;
-      audio = await withTimeout(window.puter.ai.txt2speech(text, base), TTS_MS, 'The voice');
-    }
-    const src = typeof audio === 'string' ? audio : audio && audio.src;
-    if (!src) throw new Error('No audio came back');
+    const r = await Api.fetchT('https://api.fish.audio/v1/tts', {
+      method: 'POST',
+      headers: { 'Authorization': `Bearer ${S().fishKey.trim()}`, 'Content-Type': 'application/json', 'model': 's3-pro-free' },
+      body: JSON.stringify({ text, reference_id: BRIAN_ID, format: 'mp3' }),
+    }, TTS_MS, 'The voice', 'Fish Audio');
+    const data = await r.arrayBuffer();
+    if (!data.byteLength) throw new Error('No audio came back');
     const ctx = AudioIO.ensure();
     if (ctx) {
       try {
-        const data = await (await fetch(src)).arrayBuffer();
-        const buffer = await new Promise((ok, no) => { const p = ctx.decodeAudioData(data, ok, no); if (p && p.catch) p.catch(no); });
-        if (/^blob:/.test(src)) URL.revokeObjectURL(src);
+        const buffer = await new Promise((ok, no) => { const p = ctx.decodeAudioData(data.slice(0), ok, no); if (p && p.catch) p.catch(no); });
         return { buffer };
-      } catch { /* a remote file without CORS can still play below, just without a level */ }
+      } catch { /* fall through to element playback */ }
     }
-    return { src };
+    return { src: URL.createObjectURL(new Blob([data], { type: 'audio/mpeg' })) };
   },
   async playClip(clip, onStart) {
     const ctx = AudioIO.ctx;
     if (clip.buffer) {
       if (ctx.state !== 'running') await Promise.race([ctx.resume().catch(() => {}), sleep(500)]);
       if (ctx.state !== 'running') throw Object.assign(new Error('Sound is locked until you tap'), { code: 'locked' });
-      this.lastEngine = 'elevenlabs';
+      this.lastEngine = 'fish';
       return new Promise((r) => {
         const n = ctx.createBufferSource(); n.buffer = clip.buffer; n.connect(AudioIO.out);
         this.source = n; this.end = r; n.onended = () => { if (this.source === n) { this.source = null; this.end = null; } r(); };
@@ -962,7 +942,7 @@ const Speaker = {
     const el = this.el || (this.el = new Audio());
     el.src = clip.src;
     try { await el.play(); } catch (e) { throw Object.assign(new Error('Sound is locked until you tap'), { code: e.name === 'NotAllowedError' ? 'locked' : 'play' }); }
-    this.lastEngine = 'elevenlabs'; onStart();
+    this.lastEngine = 'fish'; onStart();
     return new Promise((r) => { this.end = r; el.onended = el.onerror = () => { this.end = null; r(); }; });
   },
   deviceVoices() { return 'speechSynthesis' in window ? speechSynthesis.getVoices() : []; },
@@ -1001,69 +981,93 @@ function sampleAudio(bands) {
   return null;
 }
 
-/* ───────────────────────── 10. Puter ───────────────────────── */
-// All network AI goes through here. Nothing is called until you are signed in, because Puter
-// opens a sign-in window by itself otherwise, and browsers block windows that no tap asked for.
-const Puter = {
-  phase: 'loading', loading: null, lastCall: null, lastError: null,   // phase: loading | ready | blocked
-  load() {
-    if (this.phase === 'ready') return Promise.resolve(true);
-    if (this.loading) return this.loading;
-    this.phase = 'loading'; UI.status();
-    this.loading = new Promise((resolve) => {
-      const s = h('script', { src: PUTER_SRC, async: true });
-      const end = (ok) => {
-        clearTimeout(t); this.loading = null;
-        // eslint-disable-next-line no-undef
-        if (ok && !window.puter && typeof puter !== 'undefined') window.puter = puter;
-        ok = ok && !!(window.puter && window.puter.ai && window.puter.auth);
-        this.phase = ok ? 'ready' : 'blocked'; if (!ok) s.remove();
-        UI.status(); resolve(ok);
-      };
-      const t = setTimeout(() => end(false), 20000);
-      s.onload = () => end(true); s.onerror = () => end(false);
-      document.head.append(s);
-    });
-    return this.loading;
-  },
-  signedIn() { try { return this.phase === 'ready' && !!window.puter.auth.isSignedIn(); } catch { return false; } },
-  usable() { return this.signedIn(); },
-  /** Must start inside a tap. UNVERIFIED: sign-in window behaviour in an iOS Home Screen app. */
-  async signIn() {
-    if (this.phase !== 'ready') { this.load(); throw Object.assign(new Error('Puter hasn’t loaded'), { code: 'not_loaded' }); }
-    if (this.signedIn()) return true;
-    await window.puter.auth.signIn();
-    log('Signed in to Puter'); this.lastError = null; Speaker.demotedUntil = 0; UI.status();
-    return this.signedIn();
-  },
-  async transcribe(blob, mime) {
-    const ext = { 'audio/webm': 'webm', 'audio/mp4': 'm4a', 'audio/ogg': 'ogg' }[mime] || 'webm';
-    const file = new File([blob], `speech.${ext}`, { type: mime });
-    try {
-      const r = await withTimeout(window.puter.ai.speech2txt(file, { language: 'en' }), STT_MS, 'Transcription');
-      const text = (typeof r === 'string' ? r : (r && r.text) || '').trim();
-      return /[\p{L}\p{N}]/u.test(text) ? text : '';
-    } catch (e) { const x = this.explain(e); this.note(x); throw Object.assign(new Error(x.kind === 'other' ? `Couldn’t transcribe that (${x.short}).` : x.text), { code: x.kind }); }
-  },
+/* ───────────────────────── 10. APIs ───────────────────────── */
+// Gavin's own free keys, entered in Settings, stored only in this browser (localStorage).
+// Brain: Gemini Flash-Lite primary, Groq fallback. Voice: Fish Audio Brian.
+// Hearing: browser recognition, Groq Whisper when that is unavailable.
+const Api = {
+  lastCall: null, lastError: null,
+  hasBrain() { return !!(S().geminiKey.trim() || S().groqKey.trim()); },
   note(x) { this.lastError = x ? { ...x, ts: Date.now() } : null; UI.status(); },
-  /** Turn any error shape into one kind, a short label and a sentence for the person. */
-  explain(e) {
+  explain(e, provider = 'The AI service') {
     const o = isObj(e) && isObj(e.error) ? { ...e, ...e.error } : isObj(e) || e instanceof Error ? e : { message: String(e || '') };
-    const code = String(o.code ?? o.error ?? ''), status = +(o.status ?? o.statusCode ?? (/^\d{3}$/.test(code) ? code : 0));
+    const code = String(o.code ?? ''), status = +(o.status ?? o.statusCode ?? 0);
     const msg = String(o.message ?? o.msg ?? (typeof e === 'string' ? e : '')).slice(0, 200), all = `${code} ${msg}`;
     const R = (kind, short, text, retry = true) => ({ kind, short, text, retry });
     if (o.name === 'AbortError' || code === 'aborted') return R('abort', 'stopped', 'Stopped.');
     if (navigator.onLine === false) return R('offline', 'offline', 'You’re offline. Tasks, facts and the last weather report still work here.');
-    if (code === 'not_loaded') return R('not_loaded', 'Puter not loaded', 'Puter didn’t load, so I can’t think or transcribe. A content blocker or weak connection is the usual cause.');
-    if (status === 402 || /insufficient_funds|insufficient credit|usage[- ]limit|low.balance/i.test(all)) return R('funds', 'Puter credit used up', 'Your Puter account is out of AI credit. It resets monthly, or you can add credit at puter.com. Tasks and facts still work.', false);
-    if (status === 429 || /rate.?limit|too many requests/i.test(all)) return R('rate', 'rate limited', `Puter is limiting requests. Try again in ${o.retryAfter ? plural(Math.ceil(+o.retryAfter) || 30, 'second') : 'a minute'}.`);
-    if (code === 'popup_blocked') return R('auth', 'sign-in blocked', 'Your browser blocked the Puter sign-in window. Allow pop-ups for this site, then tap Sign in.');
-    if (code === 'auth_window_closed') return R('auth', 'sign-in cancelled', 'Sign-in was closed before it finished. I need a Puter sign-in to think and transcribe.');
-    if (status === 401 || /unauthori[sz]ed|token_auth_failed|not signed in|auth/i.test(code)) return R('auth', 'signed out', 'You’re signed out of Puter. Sign in and try again.');
-    if (code === 'timeout' || code === 'request_timeout') return R('timeout', 'timed out', 'The reply took too long, so I stopped waiting.');
-    if (code === 'network_error' || /failed to fetch|network ?error|load failed/i.test(msg)) return R('network', 'connection failed', 'I couldn’t reach Puter. Check your connection and try again.');
-    if (/model/i.test(msg) && /not found|unknown|invalid|unsupported|not available|no such/i.test(msg)) return R('model', 'model unavailable', `Puter didn’t accept the model “${S().model || 'default'}”.`);
-    return R('other', msg || code || 'unknown error', `Something failed on Puter’s side${msg ? `: ${msg}` : '.'}`);
+    if (code === 'nokey') return R('nokey', 'no API key', 'I need a free API key before I can think. Open Settings and follow the key setup at the top — Gemini first, it takes a minute.', false);
+    if (status === 401 || status === 403 || /invalid.*(api.?key|token)|api.?key.*(invalid|not valid)|unauthori[sz]ed/i.test(all))
+      return R('auth', `${provider} rejected the key`, `${provider} rejected that API key. Check it in Settings — paste the whole key with no spaces, or make a fresh one.`, false);
+    if (status === 402 || /insufficient|credit|balance|quota.*exceed/i.test(all))
+      return R('funds', `${provider} limit reached`, `${provider} says its free limit or credit is used up. The other brain may still answer; limits reset on their schedule.`, false);
+    if (status === 429 || /rate.?limit|too many requests|resource_exhausted/i.test(all))
+      return R('rate', 'rate limited', `${provider} is limiting requests right now. Give it a minute and try again.`);
+    if (status === 404 || (/model/i.test(all) && /not found|unknown|invalid|unsupported|no such/i.test(all)))
+      return R('model', 'model unavailable', `${provider} didn’t accept that model name. Check the model fields in Settings.`, false);
+    if (code === 'timeout') return R('timeout', 'timed out', 'The reply took too long, so I stopped waiting.');
+    if (/failed to fetch|network ?error|load failed/i.test(msg)) return R('network', 'connection failed', `I couldn’t reach ${provider}. Check your connection and try again.`);
+    return R('other', msg || code || 'unknown error', `Something failed with ${provider}${msg ? `: ${msg}` : '.'}`);
+  },
+  /** fetch with a deadline; non-2xx becomes a readable error carrying the status. */
+  async fetchT(url, opts, ms, what, provider) {
+    const ac = new AbortController();
+    const ext = opts && opts.signal;
+    const onAbort = () => ac.abort();
+    if (ext) { if (ext.aborted) ac.abort(); else ext.addEventListener('abort', onAbort, { once: true }); }
+    const t = setTimeout(() => ac.abort(Object.assign(new Error(`${what} took too long`), { code: 'timeout' })), ms);
+    try {
+      const r = await fetch(url, { ...opts, signal: ac.signal });
+      if (!r.ok) {
+        let detail = '';
+        try { const j = await r.clone().json(); detail = (j.error && (j.error.message || j.error.code)) || j.message || ''; }
+        catch { try { detail = (await r.text()).slice(0, 160); } catch { /* no body */ } }
+        throw Object.assign(new Error(detail || `${provider} returned ${r.status}`), { status: r.status });
+      }
+      return r;
+    } catch (e) {
+      if (e && e.name === 'AbortError' && ac.signal.reason && ac.signal.reason.code === 'timeout') throw ac.signal.reason;
+      throw e;
+    } finally { clearTimeout(t); if (ext) ext.removeEventListener('abort', onAbort); }
+  },
+  async gemini(system, context, signal) {
+    const model = (S().geminiModel.trim() || 'gemini-3.5-flash-lite').replace(/^models\//, '');
+    const contents = context.map((m) => ({ role: m.role === 'assistant' ? 'model' : 'user', parts: [{ text: m.content }] }));
+    const r = await this.fetchT(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`, {
+      method: 'POST', signal,
+      headers: { 'Content-Type': 'application/json', 'x-goog-api-key': S().geminiKey.trim() },
+      body: JSON.stringify({ systemInstruction: { parts: [{ text: system }] }, contents }),
+    }, CONNECT_MS, 'The reply', 'Gemini');
+    const j = await r.json();
+    const parts = j.candidates && j.candidates[0] && j.candidates[0].content && j.candidates[0].content.parts;
+    return (parts || []).map((x) => x.text || '').join('');
+  },
+  async groqChat(system, context, signal) {
+    const model = S().groqModel.trim() || 'openai/gpt-oss-120b';
+    const r = await this.fetchT('https://api.groq.com/openai/v1/chat/completions', {
+      method: 'POST', signal,
+      headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${S().groqKey.trim()}` },
+      body: JSON.stringify({ model, messages: [{ role: 'system', content: system }, ...context] }),
+    }, CONNECT_MS, 'The reply', 'Groq');
+    const j = await r.json();
+    const c = j.choices && j.choices[0] && j.choices[0].message && j.choices[0].message.content;
+    return typeof c === 'string' ? c : '';
+  },
+  async transcribe(blob, mime) {
+    if (!S().groqKey.trim()) throw Object.assign(new Error('Browser recognition isn’t available here, and no Groq key is saved for transcription. Add the free Groq key in Settings, or type instead.'), { code: 'nokey' });
+    const ext = { 'audio/webm': 'webm', 'audio/mp4': 'm4a', 'audio/ogg': 'ogg' }[mime] || 'webm';
+    const form = new FormData();
+    form.append('file', new File([blob], `speech.${ext}`, { type: mime }));
+    form.append('model', 'whisper-large-v3-turbo');
+    form.append('language', 'en');
+    try {
+      const r = await this.fetchT('https://api.groq.com/openai/v1/audio/transcriptions', {
+        method: 'POST', headers: { 'Authorization': `Bearer ${S().groqKey.trim()}` }, body: form,
+      }, STT_MS, 'Transcription', 'Groq');
+      const j = await r.json();
+      const text = String(j.text || '').trim();
+      return /[\p{L}\p{N}]/u.test(text) ? text : '';
+    } catch (e) { const x = this.explain(e, 'Groq'); throw Object.assign(new Error(x.kind === 'other' ? `Couldn’t transcribe that (${x.short}).` : x.text), { code: x.kind }); }
   },
 };
 
@@ -1179,51 +1183,35 @@ Tasks: {"op":"add","title":"...","due":"YYYY-MM-DD" or "YYYY-MM-DDTHH:MM" or nul
     return res;
   },
   async ask(signal, onText) {
-    const messages = [{ role: 'system', content: this.system() }, ...this.context()];
-    const model = S().model.trim(), t0 = performance.now();
-    const tries = [{ model, stream: true }, { model, stream: false }]; if (model) tries.push({ model: '', stream: false });
+    const system = this.system(), context = this.context(), t0 = performance.now();
+    const providers = [];
+    if (S().geminiKey.trim()) providers.push({ name: 'Gemini', model: S().geminiModel.trim() || 'gemini-3.5-flash-lite', run: () => Api.gemini(system, context, signal) });
+    if (S().groqKey.trim()) providers.push({ name: 'Groq', model: S().groqModel.trim() || 'openai/gpt-oss-120b', run: () => Api.groqChat(system, context, signal) });
+    if (!providers.length) throw Object.assign(new Error('No API key saved'), { code: 'nokey' });
     let first = 0, lastErr; this.partial = '';
     const seen = (raw) => { this.partial = raw; if (!first && raw) first = performance.now() - t0; onText(this.visible(raw)); };
-    for (const [i, t] of tries.entries()) {
+    for (const [i, p] of providers.entries()) {
       if (signal.aborted) throw Object.assign(new Error('Stopped'), { name: 'AbortError' });
       try {
-        const o = { stream: t.stream }; if (t.model) o.model = t.model; if (t.stream) o.signal = signal;
-        const gone = new Promise((_, no) => signal.addEventListener('abort', () => no(Object.assign(new Error('Stopped'), { name: 'AbortError' })), { once: true }));
-        gone.catch(() => {});
-        const r = await withTimeout(Promise.race([window.puter.ai.chat(messages, o), gone]), CONNECT_MS, 'The reply');
+        const full = await p.run();
+        if (!full.trim()) throw Object.assign(new Error('The model returned an empty reply'), { code: 'empty' });
         let raw = '';
-        if (r && typeof r[Symbol.asyncIterator] === 'function') {
-          const it = r[Symbol.asyncIterator]();
-          try {
-            for (;;) {
-              const { value: p, done } = await withTimeout(Promise.race([it.next(), gone]), CONNECT_MS, 'The reply');
-              if (done) break;
-              if (p && p.type === 'error') throw Object.assign(new Error(p.message || 'Stream error'), { code: p.code, status: p.status });
-              const text = typeof p === 'string' ? p : p && (!p.type || p.type === 'text') ? p.text : '';
-              if (text) { raw += text; seen(raw); }
-            }
-          } finally { if (it.return) Promise.resolve(it.return()).catch(() => {}); }
-        } else {
-          const c = r && r.message ? r.message.content : r && r.text != null ? r.text : r;
-          const full = typeof c === 'string' ? c : Array.isArray(c) ? c.map((x) => (typeof x === 'string' ? x : x.text || '')).join('') : '';
-          for (const w of full.match(/\S+\s*|\s+/g) || []) {                    // reveal at a readable pace
-            if (signal.aborted) throw Object.assign(new Error('Stopped'), { name: 'AbortError' });
-            raw += w; seen(raw); if (raw.length % 3 === 0 && !document.hidden) await sleep(14);
-          }
+        for (const w of full.match(/\S+\s*|\s+/g) || []) {                    // reveal at a readable pace
+          if (signal.aborted) throw Object.assign(new Error('Stopped'), { name: 'AbortError' });
+          raw += w; seen(raw); if (raw.length % 3 === 0 && !document.hidden) await sleep(14);
         }
-        if (!raw.trim()) throw Object.assign(new Error('The model returned an empty reply'), { code: 'empty' });
-        if (i === 2) { log(`Model “${model}” failed, so Puter’s default answered`, 'warn'); UI.toast(`“${model}” isn’t answering. Puter’s default model replied instead.`); }
-        Puter.lastCall = { ts: Date.now(), first: Math.round(first), total: Math.round(performance.now() - t0), model: i === 2 || !model ? 'Puter default' : model };
-        Puter.note(null);
+        if (i > 0) { log(`${providers[0].name} failed, so ${p.name} answered`, 'warn'); UI.toast(`${providers[0].name} didn’t answer, so ${p.name} replied instead.`); }
+        Api.lastCall = { ts: Date.now(), first: Math.round(first), total: Math.round(performance.now() - t0), model: `${p.name} ${p.model}` };
+        Api.note(null);
         return raw;
       } catch (e) {
-        lastErr = e; const x = Puter.explain(e);
+        lastErr = e; const x = Api.explain(e, p.name);
         if (x.kind === 'abort') throw e;
-        if (this.partial || ['auth', 'funds', 'offline', 'rate', 'timeout', 'network'].includes(x.kind)) { Puter.note(x); throw e; }
-        log(`Reply attempt ${i + 1} failed: ${x.short}`, 'warn');
+        log(`${p.name} reply failed: ${x.short}`, 'warn');
+        if (i === providers.length - 1) { Api.note(x); throw Object.assign(e, { provider: p.name }); }
       }
     }
-    Puter.note(Puter.explain(lastErr)); throw lastErr;
+    throw lastErr;
   },
 };
 
@@ -1459,31 +1447,30 @@ const UI = {
   draw_status() {
     const dl = $('status-list'); dl.textContent = '';
     const row = (k, v, c) => dl.append(h('div', null, h('dt', null, k), h('dd', { class: c || '' }, v)));
-    const on = navigator.onLine !== false, inn = Puter.signedIn(), e = Puter.lastError;
+    const on = navigator.onLine !== false, e = Api.lastError, keys = KEY_FIELDS.filter((k) => S()[k].trim()).length;
     row('Network', on ? 'Browser reports online' : 'Offline', on ? 'ok' : 'warn');
-    if (Puter.phase === 'loading') row('AI (Puter)', 'Loading', 'off');
-    else if (Puter.phase === 'blocked') row('AI (Puter)', 'Didn’t load', 'warn');
-    else if (!inn) row('AI (Puter)', 'Signed out', 'warn');
-    else if (e) row('AI (Puter)', `Last call failed: ${e.short}`, 'warn');
-    else row('AI (Puter)', Puter.lastCall ? `Answered at ${fmtTime(Puter.lastCall.ts)}` : 'Signed in, not used yet', Puter.lastCall ? 'ok' : '');
-    if (Puter.lastCall) { row('Model', Puter.lastCall.model); row('Last reply', `${(Puter.lastCall.first / 1000).toFixed(1)} s to first word`); }
+    if (!Api.hasBrain()) row('Brain', 'No API key — add one in Settings', 'warn');
+    else if (e) row('Brain', `Last call failed: ${e.short}`, 'warn');
+    else row('Brain', Api.lastCall ? `Answered at ${fmtTime(Api.lastCall.ts)}` : `${S().geminiKey.trim() ? 'Gemini' : 'Groq'} key saved, not used yet`, Api.lastCall ? 'ok' : '');
+    if (Api.lastCall) { row('Model', Api.lastCall.model); row('Last reply', `${(Api.lastCall.first / 1000).toFixed(1)} s to first word`); }
+    row('API keys', `${keys} of 3 saved on this device`, keys === 3 ? 'ok' : 'warn');
     row('Storage', Store.ok ? `${(Store.bytes() / 1024).toFixed(1)} KB saved here` : Store.error, Store.ok ? 'ok' : 'warn');
     row('Offline copy', Updates.label, Updates.label === 'Ready' ? 'ok' : 'off');
     const s = this.orb && this.orb.stats;
     if (s) row('Orb', this.orb.reduced ? 'Reduced motion' : `${Math.round(s.fps)} fps, ${s.n} points${s.capped ? ', display capped' : ''}`);
     for (const k of ['Phone calls', '7:30 AM auto brief', 'Calendar', 'Email']) row(k, 'Not connected', 'off');
-    const b = $('btn-signin'); b.hidden = inn || Puter.phase === 'loading'; b.textContent = Puter.phase === 'blocked' ? 'Try loading Puter again' : 'Sign in to Puter';
-    if (this.orb) this.orb.setOffline(!on || Puter.phase === 'blocked');
+    const b = $('btn-signin'); b.hidden = keys === 3; b.textContent = 'Add API keys';
+    if (this.orb) this.orb.setOffline(!on);
     this.draw_audio();
   },
   draw_audio() {
     const dl = $('audio-list'); dl.textContent = '';
     const row = (k, v, c) => dl.append(h('div', null, h('dt', null, k), h('dd', { class: c || '' }, v)));
     const eng = Listener.engine(), sp = S().speak === 'never';
-    row('Listens with', eng === 'puter' ? (Puter.signedIn() ? 'Puter transcription' : 'Puter, once signed in') : eng ? 'Browser recognition' : 'Not supported here', eng ? '' : 'warn');
+    row('Listens with', eng === 'groq' ? (S().groqKey.trim() ? 'Groq Whisper' : 'Groq Whisper, needs its key in Settings') : eng ? 'Browser recognition' : 'Not supported here', eng && (eng !== 'groq' || S().groqKey.trim()) ? '' : 'warn');
     if (Listener.lastError) row('Mic problem', Listener.lastError, 'warn');
-    const down = S().ttsEngine === 'elevenlabs' && Speaker.engine() === 'device';
-    row('Speaks with', sp ? 'Turned off' : Speaker.engine() === 'elevenlabs' ? `${Speaker.voiceName()}, ElevenLabs` : `Device voice${down && Puter.signedIn() && Speaker.lastError ? ` (${Speaker.lastError})` : ''}`, down && !sp ? 'warn' : '');
+    const down = S().ttsEngine === 'fish' && Speaker.engine() === 'device';
+    row('Speaks with', sp ? 'Turned off' : Speaker.engine() === 'fish' ? 'Brian, Fish Audio' : `Device voice${down ? (S().fishKey.trim() ? (Speaker.lastError ? ` (${Speaker.lastError})` : '') : ' (add the Fish key in Settings for Brian)') : ''}`, down && !sp ? 'warn' : '');
     row('Follow-up', S().followUp ? `${S().followUpSec} s after spoken replies` : 'Off');
   },
   meters(now) {
@@ -1573,10 +1560,9 @@ const Talk = {
   async hear({ followUp = false } = {}) {
     const engine = Listener.engine();
     if (!engine) { UI.toast('This browser can’t record audio. You can type instead.'); $('input').focus(); return; }
-    if (engine === 'puter' && !Puter.usable()) {
+    if (engine === 'groq' && !S().groqKey.trim()) {
       if (followUp) return;
-      if (navigator.onLine === false) { UI.toast(Puter.explain({ message: '' }).text); return; }
-      if (await this.signIn()) UI.toast('Signed in. Tap the orb and talk.');
+      UI.toast('Browser recognition isn’t available here. Add the free Groq key in Settings so I can hear you, or type instead.', { label: 'Settings', run: () => { Settings.sync(); $('dlg-settings').showModal(); } }, 9000);
       return;
     }
     this.interrupt(); const id = this.turn;
@@ -1599,13 +1585,9 @@ const Talk = {
       UI.setState('idle', followUp || r.cancelled ? '' : 'I didn’t hear anything. Tap to try again.');
     } catch (e) {
       if (id !== this.turn) return;
-      UI.setState('idle'); log(`Listening failed: ${e.message}`, 'warn'); UI.toast(e.message, e.code === 'auth' ? { label: 'Sign in', run: () => this.signIn() } : null, 8000);
+      UI.setState('idle'); log(`Listening failed: ${e.message}`, 'warn'); UI.toast(e.message, e.code === 'auth' || e.code === 'nokey' ? { label: 'Settings', run: () => { Settings.sync(); $('dlg-settings').showModal(); } } : null, 8000);
     }
     UI.status();
-  },
-  async signIn() {
-    try { return await Puter.signIn(); }
-    catch (e) { const x = Puter.explain(e); Puter.note(x); UI.toast(x.text, x.kind === 'not_loaded' ? { label: 'Try again', run: () => Puter.load() } : { label: 'Sign in', run: () => this.signIn() }, 9000); return false; }
   },
   async send(raw, { voice = false, retry = false } = {}) {
     const text = raw.trim(); if (!text) return;
@@ -1624,14 +1606,8 @@ const Talk = {
       return this.after(sp, id, voice);
     }
 
-    if (navigator.onLine === false) return this.fail({ code: 'network_error' }, text, voice);
-    // Sign-in has to start here, while this is still the person's own tap or key press.
-    if (!Puter.usable()) {
-      const why = Puter.phase !== 'ready' ? { code: 'not_loaded' } : null;
-      if (why) return this.fail(why, text, voice);
-      if (voice || !(await this.signIn())) return live() && this.fail({ code: 'token_auth_failed' }, text, voice);
-      if (!live()) return;
-    }
+    if (navigator.onLine === false) return this.fail({ message: 'failed to fetch' }, text, voice);
+    if (!Api.hasBrain()) return this.fail({ code: 'nokey' }, text, voice);
     UI.setState('thinking');
     const b = UI.addBot(), sp = this.voiceFor(voice, id), ac = this.abort = new AbortController();
     let shown = '', spoken = 0, settled = false;
@@ -1677,13 +1653,12 @@ const Talk = {
     if (voice && S().followUp && sp && !sp.failed && !document.hidden) this.hear({ followUp: true });
   },
   fail(e, text, voice) {
-    const x = Puter.explain(e); if (x.kind === 'abort') { UI.setState('idle'); return; }
-    if (!Puter.lastError || Puter.lastError.short !== x.short) Puter.note(x);
+    const x = Api.explain(e, e && e.provider); if (x.kind === 'abort') { UI.setState('idle'); return; }
+    if (!Api.lastError || Api.lastError.short !== x.short) Api.note(x);
     log(`Reply failed: ${x.short}`, 'warn'); UI.setState('idle');
     const again = { label: 'Try again', run: () => { AudioIO.unlock(); this.send(text, { voice, retry: true }); } };
-    const acts = x.kind === 'auth' ? [{ label: 'Sign in and send', run: async () => { AudioIO.unlock(); if (await this.signIn()) this.send(text, { voice, retry: true }); } }]
-      : x.kind === 'not_loaded' ? [{ label: 'Reload Puter and try again', run: async () => { await Puter.load(); this.send(text, { voice, retry: true }); } }]
-      : x.kind === 'model' ? [{ label: 'Use Puter’s default model', run: () => { S().model = ''; Store.save('settings'); this.send(text, { voice, retry: true }); } }, again] : [again];
+    const openSettings = { label: 'Open Settings', run: () => { Settings.sync(); $('dlg-settings').showModal(); } };
+    const acts = ['nokey', 'auth', 'model'].includes(x.kind) ? [openSettings, again] : [again];
     UI.addError(x.text, acts); if (voice) UI.announce(x.text);
   },
   async replay(text) {
@@ -1697,17 +1672,16 @@ const Talk = {
 /* ───────────────────────── 16. Settings and data ───────────────────────── */
 const Persist = { tried: false, once() { if (this.tried) return; this.tried = true; if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {}); } };
 const Settings = {
-  FORMAT: { speed: (v) => `${(+v).toFixed(2)}×`, stability: (v) => (+v).toFixed(2), followUpSec: (v) => `${v} s`, silenceMs: (v) => `${(v / 1000).toFixed(1)} s`, sensitivity: (v) => `${(+v).toFixed(1)}×` },
+  FORMAT: { speed: (v) => `${(+v).toFixed(2)}×`, followUpSec: (v) => `${v} s`, silenceMs: (v) => `${(v / 1000).toFixed(1)} s`, sensitivity: (v) => `${(+v).toFixed(1)}×` },
   init() {
     for (const el of document.querySelectorAll('[data-set]')) {
       const k = el.dataset.set;
-      el.addEventListener(el.type === 'range' || el.type === 'text' ? 'input' : 'change', () => {
+      el.addEventListener(['range', 'text', 'password'].includes(el.type) ? 'input' : 'change', () => {
         S()[k] = el.type === 'checkbox' ? el.checked : typeof DEFAULTS[k] === 'number' ? +el.value : el.value.trim();
         Store.save('settings'); this.sync(el); this.apply(k);
       });
     }
     if ('speechSynthesis' in window) { const f = () => this.voices(); if (speechSynthesis.addEventListener) speechSynthesis.addEventListener('voiceschanged', f); else speechSynthesis.onvoiceschanged = f; f(); }
-    for (const m of MODEL_HINTS) $('models').append(h('option', { value: m }));
     $('about').textContent = `Jarvis ${VERSION}`;
     matchMedia('(prefers-reduced-motion:reduce)').addEventListener('change', () => this.apply('motion'));
     this.sync(); this.apply('motion'); this.apply('quality');
@@ -1716,11 +1690,17 @@ const Settings = {
     for (const el of document.querySelectorAll('[data-set]')) { if (el === skip) continue; const v = S()[el.dataset.set]; if (el.type === 'checkbox') el.checked = v; else el.value = v; }
     for (const o of document.querySelectorAll('[data-out]')) o.textContent = this.FORMAT[o.dataset.out](S()[o.dataset.out]);
     for (const l of document.querySelectorAll('[data-when]')) { const [k, v] = l.dataset.when.split('='); l.hidden = S()[k] !== v; }
+    const setup = $('keys-note');
+    if (setup) {
+      const missing = [['geminiKey', 'Gemini (brain)'], ['groqKey', 'Groq (backup brain + hearing)'], ['fishKey', 'Fish (Brian voice)']].filter(([k]) => !S()[k].trim()).map(([, n]) => n);
+      setup.textContent = missing.length ? `Still needed: ${missing.join(', ')}. Keys stay on this device only — never in the published code, never in exports.` : 'All three keys saved on this device. They never leave it except to their own service.';
+    }
   },
   apply(k) {
     if (k === 'motion') { const r = S().motion === 'reduced' || (S().motion === 'auto' && matchMedia('(prefers-reduced-motion:reduce)').matches); document.body.classList.toggle('reduced', r); UI.orb.setReduced(r); }
     if (k === 'quality') UI.orb.setQuality(S().quality);
-    if (/^(tts|voice|speed|stab)/.test(k)) Speaker.demotedUntil = 0;
+    if (/^(tts|speed|fishKey)/.test(k)) { Speaker.demotedUntil = 0; Speaker.lastError = ''; }
+    if (KEY_FIELDS.includes(k)) { Api.lastError = null; this.sync(document.activeElement); }
     UI.status();
   },
   voices() {
@@ -1731,7 +1711,8 @@ const Settings = {
 };
 const Data = {
   payload(all) {
-    const d = Store.data, o = { app: 'jarvis', schema: 10, version: VERSION, exportedAt: new Date().toISOString(), facts: d.facts, tasks: d.tasks, settings: d.settings };
+    const d = Store.data, safeSettings = { ...d.settings }; KEY_FIELDS.forEach((k) => { safeSettings[k] = ''; });
+    const o = { app: 'jarvis', schema: 10, version: VERSION, exportedAt: new Date().toISOString(), facts: d.facts, tasks: d.tasks, settings: safeSettings };
     if (all) { o.chat = d.chat; o.log = d.log; } return o;
   },
   async export() {
@@ -1764,7 +1745,7 @@ const Data = {
   apply(replace) {
     const p = this.parsed; if (!p) return; const d = Store.data; let nf = 0, nt = 0;
     const before = JSON.stringify({ facts: d.facts, tasks: d.tasks, settings: d.settings });
-    if (replace) { d.facts = []; d.tasks = []; if (p.settings) d.settings = p.settings; }
+    if (replace) { d.facts = []; d.tasks = []; if (p.settings) { const keep = {}; KEY_FIELDS.forEach((k) => { keep[k] = d.settings[k]; }); d.settings = { ...p.settings, ...keep }; } }
     for (const f of p.facts) if (d.facts.length < LIMITS.facts && !d.facts.some((x) => norm(x.text) === norm(f.text))) { d.facts.push({ ...f, id: d.facts.some((x) => x.id === f.id) ? uid('f') : f.id }); nf++; }
     for (const t of p.tasks) if (d.tasks.length < LIMITS.tasks && !d.tasks.some((x) => norm(x.title) === norm(t.title) && x.due === t.due && x.done === t.done)) { d.tasks.push({ ...t, id: d.tasks.some((x) => x.id === t.id) ? uid('t') : t.id }); nt++; }
     ['facts', 'tasks', 'settings'].forEach((k) => Store.save(k)); Settings.sync(); Settings.apply('motion'); Settings.apply('quality');
@@ -1774,29 +1755,12 @@ const Data = {
 };
 const Actions = {
   brief() { AudioIO.unlock(); UI.closePanels(); Talk.send('Brief me', { voice: false }); },
-  'test-voice'() { const n = $('voice-note'); n.textContent = Puter.usable() || S().ttsEngine === 'device' ? '' : 'Signed out of Puter, so this is the device voice.'; Talk.replay('Systems check. This is how I sound at the moment.').then(() => { n.textContent = Speaker.lastEngine === 'elevenlabs' ? `Played ${Speaker.voiceName()} through ElevenLabs.` : `Played the device voice.${S().ttsEngine === 'elevenlabs' && Speaker.lastError ? ` ElevenLabs failed: ${Speaker.lastError}.` : ''}`; }); },
-  async 'find-voices'() {
-    const n = $('voice-note'); if (!Puter.usable() && !(await Talk.signIn())) { n.textContent = 'Sign in to Puter first.'; return; }
-    n.textContent = 'Looking…';
-    try {
-      const list = await withTimeout(window.puter.ai.txt2speech.listVoices({ provider: 'elevenlabs' }), 15000, 'The voice list'), ids = {};
-      for (const k of Object.keys(VOICES)) { const v = (list || []).find((x) => new RegExp(`\\b${k}\\b`, 'i').test(x.name || '')); if (v) ids[k] = v.id; }
-      Store.data.meta.voiceIds = ids; Store.save('meta');
-      n.textContent = Object.keys(ids).length ? `Matched ${Object.keys(ids).map((k) => VOICES[k].name).join(' and ')} in Puter’s list.` : `Puter listed ${plural((list || []).length, 'voice')}, but not Ollie or Eldrin. The built-in IDs stay in use. Test them, or paste your own ID under Custom.`;
-    } catch (e) { n.textContent = `Couldn’t get the list: ${Puter.explain(e).short}.`; }
-  },
-  async 'load-models'(b) {
-    if (!Puter.usable() && !(await Talk.signIn())) return;
-    try { // UNVERIFIED: the shape of listModels() entries
-      const l = await withTimeout(window.puter.ai.listModels(), 15000, 'The model list'), ids = [...new Set((l || []).map((m) => (typeof m === 'string' ? m : m && m.id)).filter(Boolean))];
-      if (!ids.length) throw new Error('the list was empty'); $('models').textContent = ''; ids.slice(0, 800).forEach((v) => $('models').append(h('option', { value: v }))); b.textContent = `${ids.length} models loaded`;
-    } catch (e) { UI.toast(`Couldn’t load the model list: ${Puter.explain(e).short}. You can still type a model name.`); }
-  },
+  'test-voice'() { const n = $('voice-note'); n.textContent = Speaker.engine() === 'fish' ? '' : S().ttsEngine === 'device' ? '' : 'No Fish key saved yet, so this is the device voice. Add it under API keys above for Brian.'; Talk.replay('Systems check. This is how I sound at the moment.').then(() => { n.textContent = Speaker.lastEngine === 'fish' ? 'Played Brian through Fish Audio.' : Speaker.lastEngine === 'brian' ? 'Played an embedded Brian line.' : `Played the device voice.${S().ttsEngine === 'fish' && Speaker.lastError ? ` Fish failed: ${Speaker.lastError}.` : ''}`; }); },
+  async 'clear-keys'() { if (!(await UI.ask({ title: 'Remove saved API keys?', text: 'The Gemini, Groq and Fish keys are deleted from this browser. Jarvis stops thinking and speaking as Brian until you paste them again.', ok: 'Remove keys', danger: true }))) return; KEY_FIELDS.forEach((k) => { S()[k] = ''; }); Store.save('settings'); Settings.sync(); Speaker.demotedUntil = 0; Api.note(null); UI.toast('API keys removed from this device.'); },
   export() { Data.export(); },
   import() { $('imp-file').value = ''; $('imp-text').value = ''; Data.check(''); $('dlg-import').showModal(); },
   rescan() { const r = importOldData(); UI.toast(r.facts || r.tasks ? `Imported ${plural(r.facts, 'fact')} and ${plural(r.tasks, 'task')} from older data.` : r.keys.length ? 'Older data was found, but it’s already imported.' : 'No older Jarvis data was found in this browser.', null, 7000); },
   async 'clear-chat'() { if (!(await UI.ask({ title: 'Clear the conversation?', text: 'Facts and tasks stay. The conversation can’t be recovered.', ok: 'Clear', danger: true }))) return; Talk.stop(); Store.data.chat = []; Store.save('chat'); UI.drawChat(); log('Cleared the conversation'); },
-  async 'sign-out'() { if (!Puter.signedIn()) { UI.toast('You’re already signed out.'); return; } Talk.stop(); try { await window.puter.auth.signOut(); log('Signed out of Puter'); } catch (e) { UI.toast(`Couldn’t sign out: ${Puter.explain(e).short}`); } UI.status(); },
   async erase() {
     if (!(await UI.ask({ title: 'Erase everything?', text: 'This deletes all v10 facts, tasks, conversation, log and settings from this browser. It can’t be undone. Export first if you might want them.', ok: 'Erase', danger: true }))) return;
     Talk.stop(); Object.assign(Store.data, { facts: [], tasks: [], chat: [], log: [], settings: { ...DEFAULTS }, meta: { migrated: true } });
@@ -1866,7 +1830,7 @@ function wire() {
   $('fact-form').addEventListener('submit', (e) => { e.preventDefault(); const r = Memory.add($('fact-in').value); if (r.ok) $('fact-in').value = ''; UI.toast(r.text, r.undo && { label: 'Undo', run: r.undo }); });
   $('btn-clear-done').addEventListener('click', () => { const old = Store.data.tasks; Store.data.tasks = old.filter((t) => !t.done); Store.save('tasks'); UI.toast('Cleared finished tasks.', { label: 'Undo', run: () => { Store.data.tasks = [...Store.data.tasks, ...old.filter((t) => t.done)]; Store.save('tasks'); } }); });
   $('btn-clear-log').addEventListener('click', () => { Store.data.log = []; Store.save('log'); });
-  $('btn-signin').addEventListener('click', () => (Puter.phase === 'blocked' ? Puter.load() : Talk.signIn()));
+  $('btn-signin').addEventListener('click', () => { Settings.sync(); Settings.voices(); $('dlg-settings').showModal(); });
   $('btn-settings').addEventListener('click', () => { Settings.sync(); Settings.voices(); $('dlg-settings').showModal(); });
   $('btn-wall').addEventListener('click', () => Wall.enter());
   $('wall-exit').addEventListener('click', () => Wall.exit());
@@ -1890,13 +1854,13 @@ function wire() {
     if (document.hidden) { if (UI.state === 'listening') Talk.stop(); return; }     // never keep recording in the background
     UI.mark('clock'); Weather.refresh(); Updates.check(); dueAlerts(); if (Wall.on && !Wall.lock) Wall.keepAwake();
   });
-  addEventListener('online', () => { UI.status(); Weather.refresh(true); if (Puter.phase === 'blocked') Puter.load(); });
+  addEventListener('online', () => { UI.status(); Weather.refresh(true); });
   addEventListener('offline', () => UI.status());
   // iPhone: keep the composer above the keyboard, where 100dvh ignores it
   if (window.visualViewport) { const vv = visualViewport, fit = () => { const kb = innerHeight - vv.height > 120 && vv.scale < 1.05; document.body.style.height = kb ? vv.height + 'px' : ''; if (kb) { scrollTo(0, 0); UI.toEnd(); } }; vv.addEventListener('resize', fit); }
   let errs = 0; const oops = (m) => { if (errs++ < 10) log(`Internal error: ${m}`, 'warn'); };
   addEventListener('error', (e) => { if (e.message) oops(e.message); });
-  addEventListener('unhandledrejection', (e) => oops((e.reason && e.reason.message) || Puter.explain(e.reason).short));
+  addEventListener('unhandledrejection', (e) => oops((e.reason && e.reason.message) || Api.explain(e.reason).short));
 }
 /** Boot lines report real checks as they finish. They never claim more than was tested. */
 function bootLines() {
@@ -1920,10 +1884,12 @@ async function boot() {
   const mic = Listener.supported(); lines.add(mic.any, mic.any ? 'Microphone: supported, asks on first use' : 'Microphone: not supported here');
   setInterval(() => UI.mark('clock'), 1000); setInterval(() => { UI.status(); }, 5000); setInterval(dueAlerts, 15000); setInterval(() => { if (!document.hidden) Weather.refresh(); }, 6e4);
   Updates.init(); dueAlerts();
-  await Promise.race([Promise.all([
+  const keyCount = KEY_FIELDS.filter((k) => S()[k].trim()).length;
+  lines.add(keyCount === 3, keyCount === 3 ? 'API keys: all three saved' : `API keys: ${keyCount} of 3 saved — open Settings`);
+  await Promise.race([
     Weather.refresh().then((ok) => { UI.mark('weather'); lines.add(ok, ok ? `Weather: ${Math.round(Weather.data.now.t)}° in The Woodlands` : 'Weather: no answer'); }),
-    Puter.load().then((ok) => lines.add(ok && Puter.signedIn(), !ok ? 'Puter: didn’t load' : Puter.signedIn() ? 'Puter: signed in' : 'Puter: signed out')),
-  ]), sleep(7000)]);
+    sleep(7000),
+  ]);
   lines.end();
 }
 window.Jarvis = { version: VERSION, get state() { return UI.state; }, stats: () => ({ ...UI.orb.stats, tier: UI.orb.tier }), parseDue, scanOldData: findOldData };

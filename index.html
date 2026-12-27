@@ -15,7 +15,6 @@
 <link rel="manifest" href="./manifest.webmanifest">
 <link rel="icon" href="./icons/icon-192.png" type="image/png">
 <link rel="apple-touch-icon" href="./icons/apple-touch-icon.png">
-<link rel="preconnect" href="https://js.puter.com">
 <link rel="stylesheet" href="./styles.css">
 </head>
 <body data-state="idle">
@@ -46,7 +45,7 @@
       <p id="brief-note" class="note"></p>
     </section>
     <section class="panel" id="panel-status" aria-labelledby="h-status" tabindex="-1">
-      <header class="p-head"><h2 id="h-status">Status</h2><button id="btn-signin" class="link" type="button" hidden>Sign in to Puter</button><button class="p-close" type="button" aria-label="Close panel">Close</button></header>
+      <header class="p-head"><h2 id="h-status">Status</h2><button id="btn-signin" class="link" type="button" hidden>Add API keys</button><button class="p-close" type="button" aria-label="Close panel">Close</button></header>
       <dl id="status-list" class="rows"></dl>
       <p class="note">The last four need a backend, which doesn’t exist yet.</p>
     </section>
@@ -115,20 +114,26 @@
 <dialog id="dlg-settings" class="dlg" aria-labelledby="h-set">
   <form method="dialog" class="dlg-head"><h2 id="h-set">Settings</h2><button class="link" value="close">Done</button></form>
   <div class="dlg-body" id="settings-body">
+    <fieldset><legend>API keys (free)</legend>
+      <p class="note" id="keys-note"></p>
+      <p class="note">1. <b>Gemini — the brain.</b> Go to <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">aistudio.google.com/apikey</a>, sign in with Google, tap “Create API key”, copy it, paste below. Free, no card.</p>
+      <label>Gemini API key<input data-set="geminiKey" type="password" spellcheck="false" autocapitalize="off" autocomplete="off" maxlength="200" placeholder="Paste Gemini key"></label>
+      <p class="note">2. <b>Groq — backup brain + hearing.</b> Go to <a href="https://console.groq.com/keys" target="_blank" rel="noopener">console.groq.com/keys</a>, sign up free, “Create API Key”, copy it, paste below.</p>
+      <label>Groq API key<input data-set="groqKey" type="password" spellcheck="false" autocapitalize="off" autocomplete="off" maxlength="200" placeholder="Paste Groq key"></label>
+      <p class="note">3. <b>Fish Audio — Brian’s voice.</b> Go to <a href="https://fish.audio" target="_blank" rel="noopener">fish.audio</a>, sign in, open Developer → API Keys, create a key, copy it, paste below.</p>
+      <label>Fish Audio API key<input data-set="fishKey" type="password" spellcheck="false" autocapitalize="off" autocomplete="off" maxlength="200" placeholder="Paste Fish key"></label>
+      <div class="btns"><button type="button" data-act="clear-keys">Remove saved keys</button></div>
+    </fieldset>
     <fieldset><legend>Voice</legend>
       <label>Speak replies<select data-set="speak"><option value="always">Always</option><option value="voice">Only when I talk to it</option><option value="never">Never</option></select></label>
-      <label>Voice source<select data-set="ttsEngine"><option value="elevenlabs">ElevenLabs through Puter</option><option value="device">This device's voice</option></select></label>
-      <label>ElevenLabs voice<select data-set="voice"><option value="ollie">Ollie</option><option value="eldrin">Eldrin</option><option value="custom">Custom voice ID</option></select></label>
-      <label data-when="voice=custom">Custom voice ID<input data-set="voiceId" type="text" spellcheck="false" autocapitalize="off" maxlength="64"></label>
-      <label>ElevenLabs model<select data-set="ttsModel"><option value="eleven_multilingual_v2">Multilingual v2 (Puter default)</option><option value="eleven_flash_v2_5">Flash v2.5 (faster)</option><option value="eleven_v3">v3</option></select></label>
+      <label>Voice source<select data-set="ttsEngine"><option value="fish">Brian, Fish Audio</option><option value="device">This device's voice</option></select></label>
       <label>Speed <output data-out="speed"></output><input data-set="speed" type="range" min="0.7" max="1.2" step="0.05"></label>
-      <label>Stability <output data-out="stability"></output><input data-set="stability" type="range" min="0" max="1" step="0.05"></label>
       <label>Device voice<select data-set="deviceVoice" id="device-voices"><option value="">Best British voice available</option></select></label>
-      <div class="btns"><button type="button" data-act="test-voice">Test voice</button><button type="button" data-act="find-voices">Look up voice IDs</button></div>
+      <div class="btns"><button type="button" data-act="test-voice">Test voice</button></div>
       <p class="note" id="voice-note"></p>
     </fieldset>
     <fieldset><legend>Listening</legend>
-      <label>Speech to text<select data-set="sttEngine"><option value="puter">Puter transcription</option><option value="browser">Browser speech recognition</option></select></label>
+      <label>Speech to text<select data-set="sttEngine"><option value="auto">Automatic (browser first)</option><option value="browser">Browser speech recognition</option><option value="groq">Groq Whisper</option></select></label>
       <label class="check"><input data-set="followUp" type="checkbox"> Keep listening after each spoken reply</label>
       <label>Follow-up window <output data-out="followUpSec"></output><input data-set="followUpSec" type="range" min="3" max="15" step="1"></label>
       <label>Pause before sending <output data-out="silenceMs"></output><input data-set="silenceMs" type="range" min="600" max="3000" step="100"></label>
@@ -136,9 +141,8 @@
     </fieldset>
     <fieldset><legend>Brain</legend>
       <label>What Jarvis calls you<input data-set="userName" type="text" maxlength="60" autocomplete="off"></label>
-      <label>AI model<input data-set="model" type="text" list="models" placeholder="Puter default" spellcheck="false" autocapitalize="off" maxlength="120"></label>
-      <datalist id="models"></datalist>
-      <div class="btns"><button type="button" data-act="load-models">Load model list</button></div>
+      <label>Gemini model<input data-set="geminiModel" type="text" spellcheck="false" autocapitalize="off" maxlength="120"></label>
+      <label>Groq model<input data-set="groqModel" type="text" spellcheck="false" autocapitalize="off" maxlength="120"></label>
       <label>Reply length<select data-set="length"><option value="short">Short</option><option value="normal">Normal</option><option value="detailed">Detailed</option></select></label>
       <label class="check"><input data-set="learn" type="checkbox"> Learn facts from conversation</label>
     </fieldset>
@@ -149,8 +153,8 @@
     <fieldset><legend>Data</legend>
       <div class="btns"><button type="button" data-act="export">Export memory</button><button type="button" data-act="import">Import memory</button><button type="button" data-act="rescan">Look for older Jarvis data</button></div>
       <label class="check"><input id="export-chat" type="checkbox"> Include conversation and log in the export</label>
-      <div class="btns"><button type="button" data-act="clear-chat">Clear conversation</button><button type="button" data-act="sign-out">Sign out of Puter</button><button type="button" class="danger" data-act="erase">Erase everything</button></div>
-      <p class="note">Memory, tasks and chat are stored only in this browser. Messages and voice go to Puter and the AI providers it uses when you talk to Jarvis.</p>
+      <div class="btns"><button type="button" data-act="clear-chat">Clear conversation</button><button type="button" class="danger" data-act="erase">Erase everything</button></div>
+      <p class="note">Memory, tasks, chat and API keys are stored only in this browser. Messages go to Gemini/Groq and voice text to Fish Audio when you talk to Jarvis. Exports never include your keys.</p>
       <p class="note" id="about"></p>
     </fieldset>
   </div>
