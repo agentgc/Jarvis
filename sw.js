@@ -6,10 +6,10 @@
  * cache storage. This worker only ever deletes caches that carry its own prefix.
  */
 'use strict';
-const VERSION = '10.0.0';
+const VERSION = '10.0.1';
 const PREFIX = 'jarvis-shell-';
 const CACHE = PREFIX + VERSION;
-const CORE = ['./index.html', './styles.css', './app.js', './manifest.webmanifest'];
+const CORE = ['./index.html', './styles.css', './app.js', './brian-voice.js', './manifest.webmanifest'];
 const OPTIONAL = ['./icons/icon-192.png', './icons/icon-512.png', './icons/icon-maskable-512.png', './icons/apple-touch-icon.png'];
 const url = (p) => new URL(p, self.registration.scope).href;
 const fresh = (p) => new Request(url(p), { cache: 'reload' });
