@@ -1,4 +1,4 @@
-/* Jarvis v10 service worker.
+/* Jarvis v11 service worker.
  * The whole app shell is served from one versioned cache, so index.html, app.js and
  * styles.css can never be mixed across versions. Bump VERSION on every deploy.
  *
@@ -6,7 +6,7 @@
  * cache storage. This worker only ever deletes caches that carry its own prefix.
  */
 'use strict';
-const VERSION = '10.1.1';
+const VERSION = '11.0.0';
 const PREFIX = 'jarvis-shell-';
 const CACHE = PREFIX + VERSION;
 const CORE = ['./index.html', './styles.css', './app.js', './brian-voice.js', './manifest.webmanifest'];

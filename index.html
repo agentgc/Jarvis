@@ -5,184 +5,127 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
 <title>Jarvis</title>
 <meta name="description" content="Jarvis, a personal voice assistant">
-<meta name="theme-color" content="#050b18">
+<meta name="theme-color" content="#04070f">
 <meta name="color-scheme" content="dark">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<meta name="apple-mobile-web-app-title" content="Jarvis">
-<meta name="referrer" content="strict-origin-when-cross-origin">
 <link rel="manifest" href="./manifest.webmanifest">
-<link rel="icon" href="./icons/icon-192.png" type="image/png">
+<link rel="icon" href="./icons/icon-192.png">
 <link rel="apple-touch-icon" href="./icons/apple-touch-icon.png">
 <link rel="stylesheet" href="./styles.css">
+<script src="./brian-voice.js" defer></script>
+<script src="./app.js" defer></script>
 </head>
-<body data-state="idle">
-<a class="skip" href="#input">Skip to message box</a>
+<body>
+<div id="bg" aria-hidden="true"></div>
 
-<header class="top">
-  <div class="top-time">
-    <time id="clock" class="clock">--:--</time>
-    <span id="date" class="date"></span>
-  </div>
-  <button id="wx-mini" class="wx-mini" type="button" data-open="brief" aria-label="Weather, open brief">Weather not loaded</button>
-  <div class="top-actions">
-    <button id="btn-wall" class="ibtn" type="button" aria-label="Wall mode" title="Wall mode">
-      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V5h4M20 9V5h-4M4 15v4h4M20 15v4h-4"/></svg>
-    </button>
-    <button id="btn-settings" class="ibtn" type="button" aria-label="Settings" title="Settings">
-      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></svg>
-    </button>
+<header id="topbar">
+  <div id="brand">JARVIS <span id="ver">v11</span></div>
+  <div id="top-actions">
+    <button id="btn-brief" class="chip" type="button">Brief</button>
+    <button id="btn-memory" class="chip" type="button">Memory</button>
+    <button id="btn-settings" class="chip" type="button" aria-label="Settings">Settings</button>
   </div>
 </header>
 
-<main class="deck">
-  <aside class="col col-left" aria-label="Brief, status and audio">
-    <section class="panel" id="panel-brief" aria-labelledby="h-brief" tabindex="-1">
-      <header class="p-head"><h2 id="h-brief">Brief</h2><button class="link" type="button" data-act="brief">Read it to me</button><button class="p-close" type="button" aria-label="Close panel">Close</button></header>
-      <div id="wx" class="wx"></div>
-      <div id="brief-tasks"></div>
-      <p id="brief-note" class="note"></p>
-    </section>
-    <section class="panel" id="panel-status" aria-labelledby="h-status" tabindex="-1">
-      <header class="p-head"><h2 id="h-status">Status</h2><button id="btn-signin" class="link" type="button" hidden>Add API keys</button><button class="p-close" type="button" aria-label="Close panel">Close</button></header>
-      <dl id="status-list" class="rows"></dl>
-      <p class="note">The last four need a backend, which doesn’t exist yet.</p>
-    </section>
-    <section class="panel" id="panel-audio" aria-labelledby="h-audio" tabindex="-1">
-      <header class="p-head"><h2 id="h-audio">Audio</h2><button class="link" type="button" data-act="test-voice">Test voice</button><button class="p-close" type="button" aria-label="Close panel">Close</button></header>
-      <div class="meter"><span>Mic</span><span class="bar"><i id="m-mic"></i></span><span id="m-mic-t" class="num">off</span></div>
-      <div class="meter"><span>Voice</span><span class="bar"><i id="m-out"></i></span><span id="m-out-t" class="num">off</span></div>
-      <dl id="audio-list" class="rows"></dl>
-    </section>
-  </aside>
-
-  <section class="stage" aria-label="Assistant">
-    <button id="orb" class="orb" type="button" aria-describedby="caption"><canvas id="orb-canvas" aria-hidden="true"></canvas><span id="orb-label" class="sr">Talk to Jarvis</span></button>
-    <ul id="boot" class="boot" aria-hidden="true"></ul>
-    <p id="caption" class="caption"></p>
-    <button id="btn-cancel" class="cancel" type="button" hidden>Cancel</button>
-    <div id="wall-info" class="wall-info" aria-hidden="true">
-      <div id="wall-clock" class="wall-clock"></div>
-      <div id="wall-date" class="wall-date"></div>
-      <div id="wall-wx" class="wall-wx"></div>
-      <ul id="wall-tasks" class="wall-tasks"></ul>
-      <p id="wall-reply" class="wall-reply"></p>
-    </div>
-  </section>
-
-  <section class="talk" aria-label="Conversation">
-    <div id="chat" class="chat" role="log" aria-live="off" tabindex="0" aria-label="Conversation"></div>
-    <div id="chips" class="chips" role="group" aria-label="Quick actions"></div>
-    <form id="composer" class="composer" autocomplete="off">
-      <label class="sr" for="input">Message Jarvis</label>
-      <textarea id="input" rows="1" placeholder="Message Jarvis" enterkeyhint="send" maxlength="8000"></textarea>
-      <button id="btn-send" class="send" type="submit" aria-label="Send"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5M6 11l6-6 6 6"/></svg></button>
-    </form>
-  </section>
-
-  <aside class="col col-right" aria-label="Tasks, memory and log">
-    <section class="panel" id="panel-tasks" aria-labelledby="h-tasks" tabindex="-1">
-      <header class="p-head"><h2 id="h-tasks">Tasks</h2><button id="btn-clear-done" class="link" type="button" hidden>Clear done</button><button class="p-close" type="button" aria-label="Close panel">Close</button></header>
-      <form id="task-form" class="inline"><label class="sr" for="task-in">New task</label><input id="task-in" type="text" maxlength="300" placeholder="Call Mike tomorrow at 3pm" autocomplete="off"><button type="submit">Add</button></form>
-      <ul id="task-list" class="list"></ul>
-      <p class="note">Due alerts only show while Jarvis is open.</p>
-    </section>
-    <section class="panel" id="panel-memory" aria-labelledby="h-memory" tabindex="-1">
-      <header class="p-head"><h2 id="h-memory">Learned facts</h2><span id="fact-count" class="num"></span><button class="p-close" type="button" aria-label="Close panel">Close</button></header>
-      <form id="fact-form" class="inline"><label class="sr" for="fact-in">New fact</label><input id="fact-in" type="text" maxlength="400" placeholder="Something to remember" autocomplete="off"><button type="submit">Add</button></form>
-      <ul id="fact-list" class="list"></ul>
-    </section>
-    <section class="panel" id="panel-log" aria-labelledby="h-log" tabindex="-1">
-      <header class="p-head"><h2 id="h-log">Activity log</h2><button id="btn-clear-log" class="link" type="button">Clear</button><button class="p-close" type="button" aria-label="Close panel">Close</button></header>
-      <ol id="log-list" class="log"></ol>
-    </section>
-  </aside>
+<main id="stage">
+  <button id="orb-wrap" type="button" aria-label="Tap to talk">
+    <canvas id="orb" width="640" height="640"></canvas>
+    <span id="orb-ring" aria-hidden="true"></span>
+  </button>
+  <div id="status" role="status">All systems online, sir.</div>
+  <div id="substatus"></div>
 </main>
 
-<nav class="tabs" aria-label="Panels">
-  <button type="button" data-open="brief">Brief</button>
-  <button type="button" data-open="tasks">Tasks</button>
-  <button type="button" data-open="memory">Memory</button>
-  <button type="button" data-open="audio">Audio</button>
-  <button type="button" data-open="status">Status</button>
-  <button type="button" data-open="log">Log</button>
-</nav>
-<div id="scrim" class="scrim" hidden></div>
-<button id="wall-exit" class="wall-exit" type="button">Exit wall mode</button>
+<section id="transcript" aria-label="Conversation"></section>
 
-<dialog id="dlg-settings" class="dlg" aria-labelledby="h-set">
-  <form method="dialog" class="dlg-head"><h2 id="h-set">Settings</h2><button class="link" value="close">Done</button></form>
-  <div class="dlg-body" id="settings-body">
-    <fieldset><legend>API keys (free)</legend>
-      <p class="note" id="keys-note"></p>
-      <p class="note">1. <b>Gemini — the brain.</b> Go to <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">aistudio.google.com/apikey</a>, sign in with Google, tap “Create API key”, copy it, paste below. Free, no card.</p>
-      <label>Gemini API key<input data-set="geminiKey" type="password" spellcheck="false" autocapitalize="off" autocomplete="off" maxlength="200" placeholder="Paste Gemini key"></label>
-      <p class="note">2. <b>Groq — backup brain + hearing.</b> Go to <a href="https://console.groq.com/keys" target="_blank" rel="noopener">console.groq.com/keys</a>, sign up free, “Create API Key”, copy it, paste below.</p>
-      <label>Groq API key<input data-set="groqKey" type="password" spellcheck="false" autocapitalize="off" autocomplete="off" maxlength="200" placeholder="Paste Groq key"></label>
-      <p class="note">3. <b>Fish Audio — Brian’s voice.</b> Go to <a href="https://fish.audio" target="_blank" rel="noopener">fish.audio</a>, sign in, open Developer → API Keys, create a key, copy it, paste below.</p>
-      <label>Fish voice model<select data-set="fishModel"><option value="s3-pro-free">S3 Pro (free)</option><option value="drama-3">Drama 3 (audition quality, paid API credit)</option><option value="s3-pro">S3 Pro (paid)</option></select></label>
-      <label>Fish Audio API key<input data-set="fishKey" type="password" spellcheck="false" autocapitalize="off" autocomplete="off" maxlength="200" placeholder="Paste Fish key"></label>
-      <div class="btns"><button type="button" data-act="clear-keys">Remove saved keys</button></div>
-    </fieldset>
-    <fieldset><legend>Voice</legend>
-      <label>Speak replies<select data-set="speak"><option value="always">Always</option><option value="voice">Only when I talk to it</option><option value="never">Never</option></select></label>
-      <label>Voice source<select data-set="ttsEngine"><option value="fish">Brian, Fish Audio</option><option value="device">This device's voice</option></select></label>
-      <label>Speed <output data-out="speed"></output><input data-set="speed" type="range" min="0.7" max="1.2" step="0.05"></label>
-      <label>Device voice<select data-set="deviceVoice" id="device-voices"><option value="">Best British voice available</option></select></label>
-      <div class="btns"><button type="button" data-act="test-voice">Test voice</button></div>
-      <p class="note" id="voice-note"></p>
-    </fieldset>
-    <fieldset><legend>Listening</legend>
-      <label>Speech to text<select data-set="sttEngine"><option value="auto">Automatic (browser first)</option><option value="browser">Browser speech recognition</option><option value="groq">Groq Whisper</option></select></label>
-      <label class="check"><input data-set="followUp" type="checkbox"> Keep listening after each spoken reply</label>
-      <label>Follow-up window <output data-out="followUpSec"></output><input data-set="followUpSec" type="range" min="3" max="15" step="1"></label>
-      <label>Pause before sending <output data-out="silenceMs"></output><input data-set="silenceMs" type="range" min="600" max="3000" step="100"></label>
-      <label>Mic sensitivity <output data-out="sensitivity"></output><input data-set="sensitivity" type="range" min="0.5" max="2" step="0.1"></label>
-    </fieldset>
-    <fieldset><legend>Brain</legend>
-      <label>What Jarvis calls you<input data-set="userName" type="text" maxlength="60" autocomplete="off"></label>
-      <label>Gemini model<input data-set="geminiModel" type="text" spellcheck="false" autocapitalize="off" maxlength="120"></label>
-      <label>Groq model<input data-set="groqModel" type="text" spellcheck="false" autocapitalize="off" maxlength="120"></label>
-      <label>Reply length<select data-set="length"><option value="short">Short</option><option value="normal">Normal</option><option value="detailed">Detailed</option></select></label>
-      <label class="check"><input data-set="learn" type="checkbox"> Learn facts from conversation</label>
-    </fieldset>
-    <fieldset><legend>Display</legend>
-      <label>Motion<select data-set="motion"><option value="auto">Follow device setting</option><option value="full">Full</option><option value="reduced">Reduced</option></select></label>
-      <label>Orb quality<select data-set="quality"><option value="auto">Automatic</option><option value="high">High</option><option value="low">Low, saves battery</option></select></label>
-    </fieldset>
-    <fieldset><legend>Data</legend>
-      <div class="btns"><button type="button" data-act="export">Export memory</button><button type="button" data-act="import">Import memory</button><button type="button" data-act="rescan">Look for older Jarvis data</button></div>
-      <label class="check"><input id="export-chat" type="checkbox"> Include conversation and log in the export</label>
-      <div class="btns"><button type="button" data-act="clear-chat">Clear conversation</button><button type="button" class="danger" data-act="erase">Erase everything</button></div>
-      <p class="note">Memory, tasks, chat and API keys are stored only in this browser. Messages go to Gemini/Groq and voice text to Fish Audio when you talk to Jarvis. Exports never include your keys.</p>
-      <p class="note" id="about"></p>
-    </fieldset>
+<form id="composer">
+  <button id="btn-mic" type="button" aria-label="Talk">
+    <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 10a7 7 0 0 0 14 0M12 19v3"/></svg>
+  </button>
+  <input id="input" type="text" placeholder="Speak or type, sir…" autocomplete="off" enterkeyhint="send">
+  <button id="btn-stop" type="button" hidden>Stop</button>
+  <button id="btn-send" type="submit">Send</button>
+</form>
+
+<div id="sheet-backdrop" hidden></div>
+
+<aside id="settings" class="sheet" hidden aria-label="Settings">
+  <div class="sheet-head"><h2>Settings</h2><button class="chip close-sheet" type="button">Done</button></div>
+  <div class="sheet-body">
+    <h3>Voice</h3>
+    <label>Voice engine
+      <select data-set="ttsEngine">
+        <option value="fish">Brian — Fish Audio (your pick)</option>
+        <option value="eleven">Daniel — ElevenLabs</option>
+        <option value="device">Device voice (fallback)</option>
+      </select>
+    </label>
+    <label>Fish model
+      <select data-set="fishModel">
+        <option value="s3-pro-free">S3 Pro (free)</option>
+        <option value="drama-3">Drama 3 (audition quality, paid API credit)</option>
+        <option value="s3-pro">S3 Pro (paid)</option>
+      </select>
+    </label>
+    <label>ElevenLabs voice ID
+      <input data-set="elevenVoiceId" type="text" spellcheck="false" autocapitalize="off" autocomplete="off">
+    </label>
+    <p class="hint">Daniel retires Dec 31, 2026. Replacement “Finley”: fnYMz3F5gMEDGMWcH1ex — paste that here when Daniel stops working.</p>
+    <button id="btn-test-voice" class="primary" type="button">Test voice</button>
+    <div id="test-result" class="result" role="status"></div>
+
+    <h3>API keys (free, stored only on this phone)</h3>
+    <p class="hint">Keys never leave this device and are never in the published code. Your keys from the previous version carry over automatically.</p>
+    <label>Gemini API key — brain
+      <input data-set="geminiKey" type="password" spellcheck="false" autocapitalize="off" autocomplete="off" placeholder="Paste Gemini key">
+    </label>
+    <p class="hint"><a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">aistudio.google.com/apikey</a> → sign in with Google → Create API key.</p>
+    <label>Groq API key — backup brain + hearing
+      <input data-set="groqKey" type="password" spellcheck="false" autocapitalize="off" autocomplete="off" placeholder="Paste Groq key">
+    </label>
+    <p class="hint"><a href="https://console.groq.com/keys" target="_blank" rel="noopener">console.groq.com/keys</a> → free signup → Create API Key.</p>
+    <label>Fish Audio API key — Brian voice
+      <input data-set="fishKey" type="password" spellcheck="false" autocapitalize="off" autocomplete="off" placeholder="Paste Fish key">
+    </label>
+    <p class="hint"><a href="https://fish.audio" target="_blank" rel="noopener">fish.audio</a> → Developer → API Keys → create key, paste it here directly.</p>
+    <label>ElevenLabs API key — Daniel voice (optional)
+      <input data-set="elevenKey" type="password" spellcheck="false" autocapitalize="off" autocomplete="off" placeholder="Paste ElevenLabs key">
+    </label>
+    <p class="hint"><a href="https://elevenlabs.io" target="_blank" rel="noopener">elevenlabs.io</a> → profile → API Keys. Library voices via API need a paid plan (Starter ~$6/mo).</p>
+    <div id="key-count" class="result"></div>
+    <button id="btn-remove-keys" class="danger" type="button">Remove saved keys</button>
+
+    <h3>Brain</h3>
+    <label>Gemini model <input data-set="geminiModel" type="text" spellcheck="false" autocapitalize="off" autocomplete="off"></label>
+    <label>Groq model <input data-set="groqModel" type="text" spellcheck="false" autocapitalize="off" autocomplete="off"></label>
+    <label>Your name <input data-set="userName" type="text" autocomplete="off" placeholder="Gavin"></label>
+    <label>Reply length
+      <select data-set="length">
+        <option value="short">Short (spoken)</option>
+        <option value="normal">Normal</option>
+        <option value="detailed">Detailed</option>
+      </select>
+    </label>
+    <label class="check"><input data-set="speak" type="checkbox"> Speak replies aloud</label>
+    <label class="check"><input data-set="followUp" type="checkbox"> Keep listening after reply</label>
+    <p class="hint" id="about-line"></p>
   </div>
-</dialog>
+</aside>
 
-<dialog id="dlg-import" class="dlg small" aria-labelledby="h-imp">
-  <form method="dialog" class="dlg-head"><h2 id="h-imp">Import memory</h2><button class="link" value="close">Cancel</button></form>
-  <div class="dlg-body">
-    <label>Export file<input id="imp-file" type="file" accept="application/json,.json,text/plain"></label>
-    <label>Or paste its contents<textarea id="imp-text" rows="4" spellcheck="false"></textarea></label>
-    <p id="imp-info" class="note" role="status"></p>
-    <div class="btns"><button id="imp-merge" type="button" disabled>Merge with current</button><button id="imp-replace" type="button" class="danger" disabled>Replace current</button></div>
+<aside id="memory" class="sheet" hidden aria-label="Memory">
+  <div class="sheet-head"><h2>Memory</h2><button class="chip close-sheet" type="button">Done</button></div>
+  <div class="sheet-body">
+    <h3>Tasks</h3>
+    <div id="task-list"></div>
+    <form id="task-add"><input id="task-input" type="text" placeholder="Add a task…" autocomplete="off"><button class="primary" type="submit">Add</button></form>
+    <h3>Facts Jarvis remembers</h3>
+    <div id="fact-list"></div>
+    <form id="fact-add"><input id="fact-input" type="text" placeholder="Remember that…" autocomplete="off"><button class="primary" type="submit">Save</button></form>
   </div>
-</dialog>
+</aside>
 
-<dialog id="dlg-ask" class="dlg small" aria-labelledby="ask-title">
-  <form method="dialog" class="dlg-body">
-    <h2 id="ask-title"></h2><p id="ask-text"></p>
-    <label id="ask-field" hidden><span class="sr">Value</span><textarea id="ask-input" rows="3"></textarea></label>
-    <div class="btns"><button value="no">Cancel</button><button id="ask-ok" value="yes">OK</button></div>
-  </form>
-</dialog>
-
-<div id="toasts" class="toasts" role="status" aria-live="polite"></div>
-<div id="live" class="sr" aria-live="polite"></div>
-<noscript><p class="noscript">Jarvis needs JavaScript turned on.</p></noscript>
-<script src="./brian-voice.js" defer></script>
-<script src="./app.js" defer></script>
+<div id="toast" hidden role="status"></div>
 </body>
 </html>
