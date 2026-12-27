@@ -1,4 +1,7 @@
 /* Jarvis v11 — rebuilt from scratch Dec 26, 2026.
+ * Phase 1 (11.1.0): instant commands, ask-before-risky, routines, orb themes —
+ * patterns reimplemented in Jarvis JS inspired by OpenUltron (Apache-2.0,
+ * github.com/codeWithNitish01/OpenUltron); no OpenUltron code copied/run.
  * Streaming brain (Gemini primary, Groq fallback) feeding a sentence-by-sentence
  * voice pipeline. Voice engines: Fish Brian (default), ElevenLabs Daniel, device.
  * Keys are Gavin's own (BYOK), entered in Settings, stored only in this browser.
@@ -8,14 +11,14 @@
 'use strict';
 
 /* ── Config ─────────────────────────────────────────────────────────── */
-const VERSION = '11.0.1';
+const VERSION = '11.1.0';
 const BRIAN_ID = '65c0b8155c464a648161af8877404f11'; // Brian British, Fish Audio
 const DANIEL_ID = 'onwK4e9ZLuTAKqWW03F9';            // Daniel, ElevenLabs (retires Dec 31 2026)
 const DEFAULTS = {
   ttsEngine: 'fish', fishModel: 's3-pro-free', elevenVoiceId: DANIEL_ID,
   geminiModel: 'gemini-3.5-flash-lite', groqModel: 'openai/gpt-oss-120b',
   geminiKey: '', groqKey: '', fishKey: '', elevenKey: '',
-  userName: 'Gavin', length: 'short', speak: true, followUp: true,
+  userName: 'Gavin', length: 'short', speak: true, followUp: true, orbTheme: 'blue',
 };
 const KEY_FIELDS = ['geminiKey', 'groqKey', 'fishKey', 'elevenKey'];
 const $ = (id) => document.getElementById(id);
@@ -33,7 +36,7 @@ const speakable = (s) => String(s)
 /* ── Store (jarvis10.* — migration from v10 is automatic) ───────────── */
 const Store = {
   ok: true,
-  data: { facts: [], tasks: [], chat: [], settings: { ...DEFAULTS } },
+  data: { facts: [], tasks: [], chat: [], routines: [], actions: [], settings: { ...DEFAULTS } },
   init() { for (const k of Object.keys(this.data)) this.data[k] = this.read(k); },
   read(k) {
     let v = null;
@@ -45,10 +48,14 @@ const Store = {
     if (k === 'tasks') return list.filter((t) => isObj(t) && typeof t.title === 'string' && t.title.trim())
       .map((t) => ({ id: t.id || uid('t'), title: t.title.trim().slice(0, 300), due: Number.isFinite(t.due) ? t.due : null, done: !!t.done, ts: t.ts || Date.now() }));
     if (k === 'chat') return list.filter((m) => isObj(m) && /^(user|assistant)$/.test(m.role) && typeof m.content === 'string').slice(-60);
+    if (k === 'routines') return list.filter((r) => isObj(r) && typeof r.phrase === 'string' && Array.isArray(r.steps))
+      .map((r) => ({ id: r.id || uid('r'), phrase: r.phrase.trim().slice(0, 80), steps: r.steps.filter((s) => typeof s === 'string').slice(0, 8), ts: r.ts || Date.now() })).slice(-40);
+    if (k === 'actions') return list.filter((a) => isObj(a) && typeof a.label === 'string').slice(-30);
     return list;
   },
   save(k) {
     if (k === 'chat') this.data.chat = this.data.chat.slice(-60);
+    if (k === 'actions') this.data.actions = this.data.actions.slice(-30);
     try { localStorage.setItem('jarvis10.' + k, JSON.stringify(this.data[k])); this.ok = true; }
     catch { this.ok = false; UI.toast('Storage is blocked or full — changes will not survive closing Jarvis.'); }
   },
@@ -65,6 +72,7 @@ function cleanSettings(v) {
   if (!['fish', 'eleven', 'device'].includes(out.ttsEngine)) out.ttsEngine = 'fish';
   if (!['s3-pro-free', 'drama-3', 's3-pro'].includes(out.fishModel)) out.fishModel = 's3-pro-free';
   if (!['short', 'normal', 'detailed'].includes(out.length)) out.length = 'short';
+  if (!['blue', 'gold', 'red', 'emerald'].includes(out.orbTheme)) out.orbTheme = 'blue';
   return out;
 }
 const keyCount = () => KEY_FIELDS.filter((k) => S()[k].trim()).length;
@@ -88,8 +96,18 @@ function defaultSub() {
 }
 
 /* ── Orb: cinematic canvas, reacts to real audio level ──────────────── */
+const ORB_THEMES = {
+  blue:    { core: '200,240,255', mid: '110,200,255', deep: '40,110,220', ring: '140,220,255', part: '170,230,255' },
+  gold:    { core: '255,240,200', mid: '255,200,90',  deep: '220,140,30', ring: '255,215,140', part: '255,230,170' },
+  red:     { core: '255,220,210', mid: '255,110,90',  deep: '200,40,40',  ring: '255,150,130', part: '255,190,170' },
+  emerald: { core: '210,255,230', mid: '90,230,170',  deep: '20,160,110', ring: '140,255,205', part: '170,255,220' },
+};
 const Orb = {
   state: 'idle', level: 0, t: 0, parts: [],
+  palette() {
+    if (this.state === 'error') return ORB_THEMES.red;
+    return ORB_THEMES[S().orbTheme] || ORB_THEMES.blue;
+  },
   init() {
     const cv = $('orb'); this.ctx = cv.getContext('2d'); this.cv = cv;
     for (let i = 0; i < 260; i++) {
@@ -105,15 +123,17 @@ const Orb = {
     this.t += 0.016;
     const target = AudioIO.level();
     this.level += (target - this.level) * 0.25;
-    const base = { idle: 0.30, listening: 0.42, thinking: 0.36, speaking: 0.40 }[this.state] || 0.3;
+    const base = { idle: 0.30, listening: 0.42, thinking: 0.36, speaking: 0.40, error: 0.34 }[this.state] || 0.3;
+    const P = this.palette();
+    const errPulse = this.state === 'error' ? Math.abs(Math.sin(this.t * 5)) * 0.05 : 0;
     const breathe = Math.sin(this.t * 1.4) * 0.012;
-    const R = W * (base + breathe + this.level * 0.10);
+    const R = W * (base + breathe + errPulse + this.level * 0.10);
     ctx.clearRect(0, 0, W, W);
     // glow core
     const g = ctx.createRadialGradient(C, C, 0, C, C, R * 1.9);
-    g.addColorStop(0, 'rgba(200,240,255,0.95)');
-    g.addColorStop(0.25, 'rgba(110,200,255,0.55)');
-    g.addColorStop(0.6, 'rgba(40,110,220,0.18)');
+    g.addColorStop(0, `rgba(${P.core},0.95)`);
+    g.addColorStop(0.25, `rgba(${P.mid},0.55)`);
+    g.addColorStop(0.6, `rgba(${P.deep},0.18)`);
     g.addColorStop(1, 'rgba(20,60,160,0)');
     ctx.fillStyle = g;
     ctx.beginPath(); ctx.arc(C, C, R * 1.9, 0, 6.29); ctx.fill();
@@ -121,7 +141,7 @@ const Orb = {
     const spin = this.state === 'thinking' ? 0.9 : this.state === 'speaking' ? 0.45 : 0.16;
     for (let i = 0; i < 3; i++) {
       ctx.beginPath();
-      ctx.strokeStyle = `rgba(140,220,255,${0.5 - i * 0.13})`;
+      ctx.strokeStyle = `rgba(${P.ring},${0.5 - i * 0.13})`;
       ctx.lineWidth = 2.2 - i * 0.5;
       const rr = R * (1.06 + i * 0.14) + Math.sin(this.t * 2 + i) * 2 + this.level * 14;
       const start = this.t * spin * (i % 2 ? -1 : 1) + i * 2.1;
@@ -134,14 +154,14 @@ const Orb = {
       const wob = Math.sin(this.t * 2.2 + p.ph) * 0.02 + this.level * 0.08 * Math.sin(p.ph + this.t * 6);
       const rr = R * (p.r + wob) * 1.55;
       const x = C + Math.cos(p.a) * rr, y = C + Math.sin(p.a) * rr * 0.98;
-      ctx.fillStyle = `rgba(170,230,255,${0.25 + 0.55 * Math.abs(Math.sin(p.ph + this.t))})`;
+      ctx.fillStyle = `rgba(${P.part},${0.25 + 0.55 * Math.abs(Math.sin(p.ph + this.t))})`;
       ctx.beginPath(); ctx.arc(x, y, p.s * (1 + this.level), 0, 6.29); ctx.fill();
     }
     // inner core
     const cg = ctx.createRadialGradient(C - R * 0.2, C - R * 0.25, 0, C, C, R * 0.72);
     cg.addColorStop(0, 'rgba(255,255,255,0.98)');
-    cg.addColorStop(0.5, 'rgba(170,230,255,0.85)');
-    cg.addColorStop(1, 'rgba(60,140,255,0.05)');
+    cg.addColorStop(0.5, `rgba(${P.part},0.85)`);
+    cg.addColorStop(1, `rgba(${P.deep},0.05)`);
     ctx.fillStyle = cg;
     ctx.beginPath(); ctx.arc(C, C, R * 0.72, 0, 6.29); ctx.fill();
   },
@@ -453,7 +473,7 @@ Save lasting facts he states; never guesses, passwords, card or ID numbers. Add 
     if (!full.trim()) throw new Error('Groq returned an empty reply');
     return full;
   },
-  applyOps(raw) {
+  async applyOps(raw) {
     const receipts = [];
     const m = /<jarvis>([\s\S]*?)<\/jarvis>/.exec(raw);
     const visible = raw.replace(/<jarvis>[\s\S]*?<\/jarvis>/g, '').trim();
@@ -461,16 +481,21 @@ Save lasting facts he states; never guesses, passwords, card or ID numbers. Add 
     let ops; try { ops = JSON.parse(m[1]); } catch { return { visible, receipts }; }
     for (const f of (ops.facts || [])) {
       if (f.op === 'add' && f.text) {
+        if (Redactor.hasSecret(f.text)) { receipts.push('Blocked a fact that looked like a secret'); continue; }
         if (Store.data.facts.some((x) => normKey(x.text) === normKey(f.text))) continue;
         Store.data.facts.push({ id: uid('f'), text: String(f.text).slice(0, 400), ts: Date.now() });
         receipts.push(`Remembered: ${f.text}`);
       } else if (f.op === 'remove' && f.id) {
         const i = Store.data.facts.findIndex((x) => x.id === f.id);
-        if (i >= 0) receipts.push(`Forgot: ${Store.data.facts.splice(i, 1)[0].text}`);
+        if (i >= 0 && await Confirm.ask(`Forget this fact?\n\n“${Store.data.facts[i].text}”`)) {
+          ActionLog.snapshot(`Forgot fact: ${Store.data.facts[i].text}`);
+          receipts.push(`Forgot: ${Store.data.facts.splice(i, 1)[0].text}`);
+        }
       }
     }
     for (const t of (ops.tasks || [])) {
       if (t.op === 'add' && t.title) {
+        if (Redactor.hasSecret(t.title)) { receipts.push('Blocked a task that looked like a secret'); continue; }
         const due = t.due ? Date.parse(t.due) : null;
         Store.data.tasks.push({ id: uid('t'), title: String(t.title).slice(0, 300), due: Number.isFinite(due) ? due : null, done: false, ts: Date.now() });
         receipts.push(`Task added: ${t.title}`);
@@ -478,7 +503,10 @@ Save lasting facts he states; never guesses, passwords, card or ID numbers. Add 
         const task = Store.data.tasks.find((x) => x.id === t.id);
         if (task) {
           if (t.op === 'complete') { task.done = true; receipts.push(`Done: ${task.title}`); }
-          else { Store.data.tasks = Store.data.tasks.filter((x) => x.id !== t.id); receipts.push(`Removed task: ${task.title}`); }
+          else if (await Confirm.ask(`Remove this task?\n\n“${task.title}”`)) {
+            ActionLog.snapshot(`Removed task: ${task.title}`);
+            Store.data.tasks = Store.data.tasks.filter((x) => x.id !== t.id); receipts.push(`Removed task: ${task.title}`);
+          }
         }
       }
     }
@@ -649,9 +677,26 @@ const Conversation = {
     Speaker.stop();
     const id = ++App.turn;
     this.voiceTurn = voice;
+    const red = Redactor.redact(text);
+    if (red.changed) UI.toast('That looked like a secret, sir — redacted before saving or sending.', 7000);
+    text = red.text;
     Store.data.chat.push({ role: 'user', content: text, ts: Date.now() });
     Store.save('chat');
     UI.addMsg('user', text);
+    // Phase 1: instant commands run locally, no AI call.
+    const instant = await Instant.try(text, { voice });
+    if (instant != null) {
+      if (id !== App.turn) return;
+      if (instant) {
+        UI.addMsg('jarvis', instant);
+        Store.data.chat.push({ role: 'assistant', content: instant, ts: Date.now() });
+        Store.save('chat');
+        if (S().speak) Speaker.enqueue(instant);
+      }
+      if (!Speaker.playing && !Speaker.queue.length) { App.setState('idle', 'At your service, sir.'); this.maybeFollowUp(); }
+      UI.scroll();
+      return;
+    }
     const bubble = UI.addMsg('jarvis', '…');
     App.setState('thinking', 'Thinking…');
     const ac = new AbortController(); App.abort = ac;
@@ -666,7 +711,7 @@ const Conversation = {
         if (S().speak) spokenUpTo = feed.push(full, spokenUpTo);
       });
       if (id !== App.turn) return;
-      const { visible, receipts } = Brain.applyOps(raw);
+      const { visible, receipts } = await Brain.applyOps(raw);
       const finalText = visible || (receipts.length ? 'Done, sir.' : 'I have nothing to add, sir.');
       bubble.firstChild.textContent = finalText;
       for (const r of receipts) {
@@ -684,7 +729,8 @@ const Conversation = {
       if (id !== App.turn || ac.signal.aborted) return;
       bubble.classList.add('error');
       bubble.firstChild.textContent = e.message || 'Something failed, sir.';
-      App.setState('idle', 'At your service, sir.');
+      App.setState('error', 'Something failed, sir.', e.message || '');
+      setTimeout(() => { if (App.state === 'error') App.setState('idle', 'At your service, sir.'); }, 3500);
       if (/Settings/.test(e.message || '')) UI.openSheet('settings');
     } finally {
       if (App.abort === ac) App.abort = null;
@@ -723,6 +769,244 @@ const Conversation = {
     UI.addMsg('jarvis', summary);
     if (S().speak) Speaker.enqueue(summary);
     if (!S().speak) App.setState('idle', 'At your service, sir.');
+  },
+};
+
+
+/* ── Phase 1: redactor, confirm, action log, routines, instant commands ──
+ * Patterns inspired by OpenUltron (Apache-2.0); reimplemented small here. */
+const Redactor = {
+  patterns: [
+    [/\b(?:\d[ -]?){13,19}\b/g, '[card redacted]'],
+    [/\b(?:sk|gsk|AIza|nvapi|xai|ghp|github_pat)[-_A-Za-z0-9]{8,}\b/g, '[key redacted]'],
+    [/\bBearer\s+[A-Za-z0-9._-]{8,}/gi, 'Bearer [redacted]'],
+    [/((?:password|passcode|pin|otp|verification code|security code|cvv|ssn|social security)\s*(?:is|:|=)?\s*)\S+/gi, '$1[redacted]'],
+    [/\b\d{3}-\d{2}-\d{4}\b/g, '[ssn redacted]'],
+  ],
+  redact(text) {
+    let out = String(text || '');
+    for (const [re, sub] of this.patterns) out = out.replace(re, sub);
+    return { text: out, changed: out !== String(text || '') };
+  },
+  hasSecret(text) { return this.redact(text).changed; },
+};
+
+const Confirm = {
+  ask(message) {
+    return new Promise((resolve) => {
+      const sheet = $('confirm'), msg = $('confirm-msg');
+      if (!sheet || !msg) { resolve(window.confirm(message)); return; }
+      msg.textContent = message;
+      $('sheet-backdrop').hidden = false; sheet.hidden = false;
+      const done = (v) => { sheet.hidden = true; $('sheet-backdrop').hidden = true; cleanup(); resolve(v); };
+      const yes = () => done(true), no = () => done(false);
+      const cleanup = () => { $('confirm-yes').removeEventListener('click', yes); $('confirm-no').removeEventListener('click', no); };
+      $('confirm-yes').addEventListener('click', yes);
+      $('confirm-no').addEventListener('click', no);
+    });
+  },
+};
+
+const ActionLog = {
+  snapshot(label) {
+    Store.data.actions.push({
+      id: uid('a'), label: String(label).slice(0, 160), ts: Date.now(),
+      undo: JSON.stringify({ facts: Store.data.facts, tasks: Store.data.tasks, routines: Store.data.routines }),
+    });
+    Store.save('actions');
+  },
+  log(label) { // non-undoable entry
+    Store.data.actions.push({ id: uid('a'), label: String(label).slice(0, 160), ts: Date.now(), undo: null });
+    Store.save('actions');
+  },
+  undo(id) {
+    const i = Store.data.actions.findIndex((a) => a.id === id);
+    if (i < 0 || !Store.data.actions[i].undo) return false;
+    try {
+      const s = JSON.parse(Store.data.actions[i].undo);
+      Store.data.facts = s.facts || []; Store.data.tasks = s.tasks || []; Store.data.routines = s.routines || [];
+      Store.save('facts'); Store.save('tasks'); Store.save('routines');
+      Store.data.actions.splice(i, 1); Store.save('actions');
+      UI.renderMemory();
+      return true;
+    } catch { return false; }
+  },
+};
+
+const Routines = {
+  presets: [
+    { phrase: 'good morning', steps: ['brief'] },
+    { phrase: 'good night', steps: ['tomorrow tasks'] },
+  ],
+  all() { return [...this.presets, ...Store.data.routines]; },
+  find(text) {
+    const k = normKey(text.replace(/^(hey\s+)?jarvis[,.]?\s+/i, ''));
+    return this.all().find((r) => normKey(r.phrase) === k) || null;
+  },
+  async run(routine) {
+    ActionLog.log(`Routine: ${routine.phrase}`);
+    // Open-link steps run last — navigation ends the page.
+    const steps = [...routine.steps].sort((a, b) => (/^open\b/i.test(a) ? 1 : 0) - (/^open\b/i.test(b) ? 1 : 0));
+    const replies = [];
+    for (const step of steps) {
+      const r = await Instant.try(step, { fromRoutine: true });
+      if (r) replies.push(r);
+    }
+    return replies.join(' ') || `Routine “${routine.phrase}” done, sir.`;
+  },
+};
+
+const Instant = {
+  timers: [],
+  sites: {
+    youtube: 'https://www.youtube.com', google: 'https://www.google.com',
+    gmail: 'https://mail.google.com', maps: 'https://maps.google.com',
+    tiktok: 'https://www.tiktok.com', instagram: 'https://www.instagram.com',
+    github: 'https://github.com', claude: 'https://claude.ai',
+    chatgpt: 'https://chatgpt.com', grok: 'https://grok.com',
+    weather: 'https://weather.com', news: 'https://news.google.com',
+  },
+  // Returns reply string, '' for handled-silently, or null to fall through to brain.
+  async try(raw, opts = {}) {
+    const text = String(raw || '').trim();
+    const t = text.replace(/^(hey\s+)?jarvis[,.]?\s+/i, '').replace(/[.!?]+$/, '').trim();
+    const low = t.toLowerCase();
+    let m;
+
+    // Teach a routine: "when I say movie time, do brief and open youtube"
+    if ((m = /^when i say (.+?)[,]? (?:do|then)\s+(.+)$/i.exec(t))) {
+      const phrase = m[1].trim().slice(0, 80);
+      const steps = m[2].split(/\s+(?:and then|then|and)\s+/i).map((s) => s.trim()).filter(Boolean).slice(0, 8);
+      if (!steps.length) return null;
+      ActionLog.snapshot(`Taught routine: ${phrase}`);
+      Store.data.routines = Store.data.routines.filter((r) => normKey(r.phrase) !== normKey(phrase));
+      Store.data.routines.push({ id: uid('r'), phrase, steps, ts: Date.now() });
+      Store.save('routines'); UI.renderMemory();
+      return `Learned, sir. Say “${phrase}” and I will: ${steps.join(', then ')}.`;
+    }
+    if (/^(list|show)( my)? routines$/.test(low)) {
+      const names = Routines.all().map((r) => `“${r.phrase}” (${r.steps.join(', ')})`);
+      return `Routines, sir: ${names.join('; ')}.`;
+    }
+    if ((m = /^(?:delete|forget|remove)(?: the)? routine (.+)$/i.exec(t))) {
+      const r = Store.data.routines.find((x) => normKey(x.phrase) === normKey(m[1]));
+      if (!r) return `No routine called “${m[1].trim()}”, sir.`;
+      if (!await Confirm.ask(`Delete routine “${r.phrase}”?`)) return 'Kept it, sir.';
+      ActionLog.snapshot(`Deleted routine: ${r.phrase}`);
+      Store.data.routines = Store.data.routines.filter((x) => x.id !== r.id);
+      Store.save('routines'); UI.renderMemory();
+      return `Routine “${r.phrase}” deleted, sir.`;
+    }
+    const routine = Routines.find(t);
+    if (routine && !opts.fromRoutine) return Routines.run(routine);
+
+    if (/^(what('s| is) the )?(time|what time is it)$/.test(low) || low === 'time') {
+      return `It is ${new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}, sir.`;
+    }
+    if (/^(what('s| is) )?(the )?(date|day is it|today)$/.test(low) || low === 'date') {
+      return `Today is ${new Date().toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' })}, sir.`;
+    }
+    if (low === 'brief' || low === 'brief me' || low === 'morning brief') { Conversation.brief(); return ''; }
+    if (/^(list|show)( my)? tasks$/.test(low) || low === 'tasks' || low === 'tomorrow tasks') {
+      const open = Store.data.tasks.filter((x) => !x.done);
+      if (!open.length) return 'No open tasks, sir. A clean slate.';
+      return `${open.length} open task${open.length === 1 ? '' : 's'}, sir: ${open.slice(0, 10).map((x) => x.title).join('; ')}.`;
+    }
+    if ((m = /^(?:set )?(?:a )?timer (?:for )?(\d+(?:\.\d+)?)\s*(seconds?|secs?|minutes?|mins?|hours?|hrs?)(?:\s+(?:for|called)\s+(.+))?$/i.exec(t))) {
+      const n = parseFloat(m[1]), unit = m[2].toLowerCase();
+      const ms = n * (unit.startsWith('h') ? 3600000 : unit.startsWith('m') ? 60000 : 1000);
+      const label = (m[3] || 'Timer').trim();
+      if ('Notification' in window && Notification.permission === 'default') Notification.requestPermission().catch(() => {});
+      const id = setTimeout(() => {
+        this.timers = this.timers.filter((x) => x.id !== id);
+        const msg = `${label} — time is up, sir.`;
+        UI.addMsg('jarvis', msg); UI.toast(msg, 9000);
+        if ('Notification' in window && Notification.permission === 'granted') { try { new Notification('Jarvis', { body: msg }); } catch { /* in-page only */ } }
+        if (S().speak) Speaker.enqueue(msg);
+      }, ms);
+      this.timers.push({ id, label, ends: Date.now() + ms });
+      ActionLog.log(`Timer set: ${label} (${m[1]} ${unit})`);
+      return `Timer set for ${m[1]} ${unit}, sir. It fires while Jarvis is open.`;
+    }
+    if (/^(cancel|stop)( all)? timers?$/.test(low)) {
+      this.timers.forEach((x) => clearTimeout(x.id)); this.timers = [];
+      return 'Timers cancelled, sir.';
+    }
+    if ((m = /^(?:add (?:a )?task|task)[:\s]+(.+)$/i.exec(t)) || (m = /^remind me to (.+)$/i.exec(t))) {
+      const title = m[1].trim().slice(0, 300);
+      if (Redactor.hasSecret(title)) return 'That looked like a secret, sir. I will not store it.';
+      ActionLog.snapshot(`Task added: ${title}`);
+      Store.data.tasks.push({ id: uid('t'), title, due: null, done: false, ts: Date.now() });
+      Store.save('tasks'); UI.renderMemory();
+      return `Task added, sir: ${title}.`;
+    }
+    if ((m = /^remember (?:that )?(.+)$/i.exec(t))) {
+      const fact = m[1].trim().slice(0, 400);
+      if (Redactor.hasSecret(fact)) return 'That looked like a secret, sir. I will not store it.';
+      if (Store.data.facts.some((x) => normKey(x.text) === normKey(fact))) return 'Already remembered, sir.';
+      ActionLog.snapshot(`Remembered: ${fact}`);
+      Store.data.facts.push({ id: uid('f'), text: fact, ts: Date.now() });
+      Store.save('facts'); UI.renderMemory();
+      return `Remembered, sir: ${fact}.`;
+    }
+    if ((m = /^(?:complete|finish|done with)(?: task)?[:\s]+(.+)$/i.exec(t))) {
+      const task = Store.data.tasks.find((x) => !x.done && normKey(x.title).includes(normKey(m[1])));
+      if (!task) return `No open task matching “${m[1].trim()}”, sir.`;
+      ActionLog.snapshot(`Completed task: ${task.title}`);
+      task.done = true; Store.save('tasks'); UI.renderMemory();
+      return `Done, sir: ${task.title}.`;
+    }
+    if ((m = /^(?:delete|remove)(?: task)?[:\s]+(.+)$/i.exec(t)) && !/routine/.test(low)) {
+      const task = Store.data.tasks.find((x) => normKey(x.title).includes(normKey(m[1])));
+      if (!task) return null; // let the brain judge ambiguous deletes
+      if (!await Confirm.ask(`Delete this task?\n\n“${task.title}”`)) return 'Kept it, sir.';
+      ActionLog.snapshot(`Deleted task: ${task.title}`);
+      Store.data.tasks = Store.data.tasks.filter((x) => x.id !== task.id);
+      Store.save('tasks'); UI.renderMemory();
+      return `Task deleted, sir: ${task.title}. Undo is in Memory.`;
+    }
+    if (/^clear (chat|conversation|history)$/.test(low)) {
+      if (!await Confirm.ask('Clear the whole conversation history?')) return 'Kept it, sir.';
+      Store.data.chat = []; Store.save('chat');
+      $('transcript').innerHTML = '';
+      ActionLog.log('Cleared chat');
+      return 'Conversation cleared, sir.';
+    }
+    if (/^(remove|clear|delete)( my| saved)? keys$/.test(low)) {
+      if (!await Confirm.ask('Remove all saved API keys from this phone?')) return 'Kept them, sir.';
+      for (const k of KEY_FIELDS) S()[k] = '';
+      Store.save('settings'); UI.syncSettings(); App.setState(App.state);
+      ActionLog.log('Removed saved keys');
+      return 'Saved keys removed, sir.';
+    }
+    if ((m = /^(?:orb |theme |make the orb )?(blue|gold|red|emerald)(?: orb| theme)?$/.exec(low)) && /orb|theme/.test(low)) {
+      S().orbTheme = m[1]; Store.save('settings'); UI.syncSettings();
+      ActionLog.log(`Orb theme: ${m[1]}`);
+      return `Orb set to ${m[1]}, sir.`;
+    }
+    if ((m = /^open\s+(.+)$/i.exec(t))) {
+      const target = m[1].trim();
+      const url = this.sites[target.toLowerCase()]
+        || (/^https?:\/\//i.test(target) ? target : null)
+        || (/^[\w-]+(\.[\w-]+)+(\/\S*)?$/.test(target) ? 'https://' + target : null);
+      if (!url) return null;
+      ActionLog.log(`Opened: ${url}`);
+      window.open(url, '_blank', 'noopener');
+      return `Opening ${target}, sir.`;
+    }
+    // Calculator: "what is 12 times 8", "calculate 15% of 240", bare arithmetic
+    const calc = low.replace(/^(what('s| is)|calculate|compute|how much is)\s+/, '')
+      .replace(/(\d+(?:\.\d+)?)\s*%\s*of\s*(\d+(?:\.\d+)?)/g, '($1/100*$2)')
+      .replace(/\bplus\b/g, '+').replace(/\bminus\b/g, '-')
+      .replace(/\b(times|multiplied by)\b/g, '*').replace(/\b(divided by|over)\b/g, '/')
+      .replace(/×/g, '*').replace(/÷/g, '/').replace(/,/g, '');
+    if (/^[\d\s.+\-*/()]+$/.test(calc) && /\d/.test(calc) && /[+\-*/]/.test(calc)) {
+      try {
+        const val = Function('"use strict"; return (' + calc + ')')();
+        if (Number.isFinite(val)) return `That is ${Math.round(val * 1e10) / 1e10}, sir.`;
+      } catch { /* fall through */ }
+    }
+    return null;
   },
 };
 
@@ -769,9 +1053,12 @@ const UI = {
       left.textContent = t.title;
       if (t.due) { const m = document.createElement('div'); m.className = 'meta'; m.textContent = 'Due ' + new Date(t.due).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }); left.append(m); }
       const btn = document.createElement('button'); btn.type = 'button'; btn.textContent = t.done ? 'Delete' : 'Done';
-      btn.onclick = () => {
-        if (t.done) Store.data.tasks = Store.data.tasks.filter((x) => x.id !== t.id);
-        else t.done = true;
+      btn.onclick = async () => {
+        if (t.done) {
+          if (!await Confirm.ask(`Delete this task?\n\n“${t.title}”`)) return;
+          ActionLog.snapshot(`Deleted task: ${t.title}`);
+          Store.data.tasks = Store.data.tasks.filter((x) => x.id !== t.id);
+        } else { ActionLog.snapshot(`Completed task: ${t.title}`); t.done = true; }
         Store.save('tasks'); this.renderMemory();
       };
       row.append(left, btn); tl.append(row);
@@ -782,8 +1069,53 @@ const UI = {
       const row = document.createElement('div'); row.className = 'row';
       const left = document.createElement('span'); left.textContent = f.text;
       const btn = document.createElement('button'); btn.type = 'button'; btn.textContent = 'Forget';
-      btn.onclick = () => { Store.data.facts = Store.data.facts.filter((x) => x.id !== f.id); Store.save('facts'); this.renderMemory(); };
+      btn.onclick = async () => {
+        if (!await Confirm.ask(`Forget this fact?\n\n“${f.text}”`)) return;
+        ActionLog.snapshot(`Forgot fact: ${f.text}`);
+        Store.data.facts = Store.data.facts.filter((x) => x.id !== f.id); Store.save('facts'); this.renderMemory();
+      };
       row.append(left, btn); fl.append(row);
+    }
+    this.renderRoutinesAndLog();
+  },
+  renderRoutinesAndLog() {
+    const rl = $('routine-list'); if (rl) {
+      rl.innerHTML = '';
+      for (const r of Routines.all()) {
+        const row = document.createElement('div'); row.className = 'row';
+        const left = document.createElement('span');
+        left.textContent = `“${r.phrase}”`;
+        const meta = document.createElement('div'); meta.className = 'meta'; meta.textContent = r.steps.join(' → ');
+        left.append(meta); row.append(left);
+        if (r.id) {
+          const btn = document.createElement('button'); btn.type = 'button'; btn.textContent = 'Delete';
+          btn.onclick = async () => {
+            if (!await Confirm.ask(`Delete routine “${r.phrase}”?`)) return;
+            ActionLog.snapshot(`Deleted routine: ${r.phrase}`);
+            Store.data.routines = Store.data.routines.filter((x) => x.id !== r.id);
+            Store.save('routines'); this.renderMemory();
+          };
+          row.append(btn);
+        }
+        rl.append(row);
+      }
+    }
+    const al = $('action-list'); if (al) {
+      al.innerHTML = '';
+      if (!Store.data.actions.length) al.innerHTML = '<p class="hint">No actions logged yet, sir.</p>';
+      for (const a of [...Store.data.actions].reverse()) {
+        const row = document.createElement('div'); row.className = 'row';
+        const left = document.createElement('span'); left.textContent = a.label;
+        const meta = document.createElement('div'); meta.className = 'meta';
+        meta.textContent = new Date(a.ts).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+        left.append(meta); row.append(left);
+        if (a.undo) {
+          const btn = document.createElement('button'); btn.type = 'button'; btn.textContent = 'Undo';
+          btn.onclick = () => { if (ActionLog.undo(a.id)) UI.toast('Undone, sir.'); };
+          row.append(btn);
+        }
+        al.append(row);
+      }
     }
   },
   async testVoice() {
@@ -848,15 +1180,19 @@ function boot() {
     });
   });
   $('btn-test-voice').addEventListener('click', () => UI.testVoice());
-  $('btn-remove-keys').addEventListener('click', () => {
+  $('btn-remove-keys').addEventListener('click', async () => {
+    if (!await Confirm.ask('Remove all saved API keys from this phone?')) return;
     for (const k of KEY_FIELDS) S()[k] = '';
     Store.save('settings'); UI.syncSettings(); App.setState(App.state);
+    ActionLog.log('Removed saved keys');
     UI.toast('Saved keys removed from this phone.');
   });
   $('task-add').addEventListener('submit', (e) => {
     e.preventDefault();
     const v = $('task-input').value.trim(); if (!v) return;
     $('task-input').value = '';
+    if (Redactor.hasSecret(v)) { UI.toast('That looked like a secret — not stored, sir.', 7000); return; }
+    ActionLog.snapshot(`Task added: ${v.slice(0, 300)}`);
     Store.data.tasks.push({ id: uid('t'), title: v.slice(0, 300), due: null, done: false, ts: Date.now() });
     Store.save('tasks'); UI.renderMemory();
   });
@@ -864,6 +1200,8 @@ function boot() {
     e.preventDefault();
     const v = $('fact-input').value.trim(); if (!v) return;
     $('fact-input').value = '';
+    if (Redactor.hasSecret(v)) { UI.toast('That looked like a secret — not stored, sir.', 7000); return; }
+    ActionLog.snapshot(`Remembered: ${v.slice(0, 400)}`);
     Store.data.facts.push({ id: uid('f'), text: v.slice(0, 400), ts: Date.now() });
     Store.save('facts'); UI.renderMemory();
   });
@@ -880,7 +1218,7 @@ function boot() {
     }).catch(() => { /* offline shell is optional */ });
   }
   // Test hooks (harmless in production; used by mocked-fetch tests)
-  window.__jarvis = { VERSION, Store, S, Brain, Voice, Speaker, SentenceFeed, cleanSettings, speakable, normKey };
+  window.__jarvis = { VERSION, Store, S, Brain, Voice, Speaker, SentenceFeed, cleanSettings, speakable, normKey, Instant, Routines, Redactor, ActionLog, Confirm };
 }
 document.addEventListener('DOMContentLoaded', boot);
 })();

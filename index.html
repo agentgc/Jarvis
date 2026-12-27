@@ -21,7 +21,7 @@
 <div id="bg" aria-hidden="true"></div>
 
 <header id="topbar">
-  <div id="brand">JARVIS <span id="ver">v11</span></div>
+  <div id="brand">JARVIS <span id="ver">v11.1.0</span></div>
   <div id="top-actions">
     <button id="btn-brief" class="chip" type="button">Brief</button>
     <button id="btn-memory" class="chip" type="button">Memory</button>
@@ -110,6 +110,15 @@
     </label>
     <label class="check"><input data-set="speak" type="checkbox"> Speak replies aloud</label>
     <label class="check"><input data-set="followUp" type="checkbox"> Keep listening after reply</label>
+    <label>Orb colour
+      <select data-set="orbTheme">
+        <option value="blue">Blue</option>
+        <option value="gold">Gold</option>
+        <option value="red">Red</option>
+        <option value="emerald">Emerald</option>
+      </select>
+    </label>
+    <p class="hint">Instant commands (no AI needed): “what time is it”, “timer 5 minutes”, “12 times 8”, “add task …”, “remember …”, “open youtube”, “good morning”. Teach routines: “when I say movie time, do brief and open youtube”.</p>
     <p class="hint" id="about-line"></p>
   </div>
 </aside>
@@ -123,6 +132,20 @@
     <h3>Facts Jarvis remembers</h3>
     <div id="fact-list"></div>
     <form id="fact-add"><input id="fact-input" type="text" placeholder="Remember that…" autocomplete="off"><button class="primary" type="submit">Save</button></form>
+    <h3>Routines</h3>
+    <div id="routine-list"></div>
+    <p class="hint">Teach by voice or text: “when I say movie time, do brief and open youtube”.</p>
+    <h3>Action log</h3>
+    <div id="action-list"></div>
+  </div>
+</aside>
+
+<aside id="confirm" class="sheet" hidden aria-label="Confirm">
+  <div class="sheet-head"><h2>Confirm, sir</h2></div>
+  <div class="sheet-body">
+    <p id="confirm-msg" style="white-space:pre-wrap;line-height:1.55"></p>
+    <button id="confirm-yes" class="primary" type="button">Yes, do it</button>
+    <button id="confirm-no" class="danger" type="button">No, keep it</button>
   </div>
 </aside>
 
