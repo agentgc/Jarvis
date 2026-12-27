@@ -90,3 +90,5 @@ body{
   .sheet{left:50%;right:auto;transform:translateX(-50%);width:min(620px,100vw)}
 }
 @media (prefers-reduced-motion:reduce){#btn-mic.live{animation:none}}
+
+[hidden]{display:none!important}
