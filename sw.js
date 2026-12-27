@@ -6,7 +6,7 @@
  * cache storage. This worker only ever deletes caches that carry its own prefix.
  */
 'use strict';
-const VERSION = '10.1.0';
+const VERSION = '10.1.1';
 const PREFIX = 'jarvis-shell-';
 const CACHE = PREFIX + VERSION;
 const CORE = ['./index.html', './styles.css', './app.js', './brian-voice.js', './manifest.webmanifest'];

@@ -13,7 +13,7 @@
 'use strict';
 
 /* ───────────────────────── 1. Config ───────────────────────── */
-const VERSION = '10.1.0';
+const VERSION = '10.1.1';
 const PLACE = { name: 'The Woodlands, TX', lat: 30.1658, lon: -95.4613, tz: 'America/Chicago' };
 
 const BRIAN_ID = '65c0b8155c464a648161af8877404f11'; // Brian British, Fish Audio voice library
@@ -23,7 +23,7 @@ const DEFAULTS = {
   sttEngine: 'auto', followUp: true, followUpSec: 6, silenceMs: 1200, sensitivity: 1,
   userName: '', geminiModel: 'gemini-3.5-flash-lite', groqModel: 'openai/gpt-oss-120b',
   length: 'short', learn: true, motion: 'auto', quality: 'auto',
-  geminiKey: '', groqKey: '', fishKey: '',
+  geminiKey: '', groqKey: '', fishKey: '', fishModel: 's3-pro-free',
 };
 const KEY_FIELDS = ['geminiKey', 'groqKey', 'fishKey'];
 const LIMITS = { facts: 400, tasks: 500, log: 200, chat: 80, factText: 400, taskText: 300 };
@@ -913,8 +913,8 @@ const Speaker = {
   async synth(text) {
     const r = await Api.fetchT('https://api.fish.audio/v1/tts', {
       method: 'POST',
-      headers: { 'Authorization': `Bearer ${S().fishKey.trim()}`, 'Content-Type': 'application/json', 'model': 's3-pro-free' },
-      body: JSON.stringify({ text, reference_id: BRIAN_ID, format: 'mp3' }),
+      headers: { 'Authorization': `Bearer ${S().fishKey.trim()}`, 'Content-Type': 'application/json', 'model': S().fishModel || 's3-pro-free' },
+      body: JSON.stringify({ text, reference_id: BRIAN_ID, format: 'mp3', latency: 'normal', temperature: 0.85 }),
     }, TTS_MS, 'The voice', 'Fish Audio');
     const data = await r.arrayBuffer();
     if (!data.byteLength) throw new Error('No audio came back');
