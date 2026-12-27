@@ -885,7 +885,12 @@ class Speech {
       const begin = () => { if (!this.started && !this.dead) { this.started = true; this.onStart(); } };
       try {
         let played = false;
-        if (Speaker.engine() === 'elevenlabs') {
+        const brianKey = it.text.toLowerCase().replace(/[^a-z ]/g, '').replace(/\s+/g, ' ').trim();
+        if (window.BRIAN_CLIPS && window.BRIAN_CLIPS[brianKey]) {
+          try { await Speaker.playClip({ src: window.BRIAN_CLIPS[brianKey] }, begin); played = true; Speaker.lastEngine = 'brian'; }
+          catch (e) { if (e.code === 'locked') throw e; }
+        }
+        if (!played && Speaker.engine() === 'elevenlabs') {
           const clipP = it.clip || Speaker.synth(it.text); this.prefetch();
           try { const clip = await clipP; if (this.dead) break; await Speaker.playClip(clip, begin); played = true; }
           catch (e) { if (this.dead) break; if (e.code === 'locked') throw e; Speaker.demote(e); }
