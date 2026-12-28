@@ -6,7 +6,7 @@
 <title>Jarvis</title>
 <meta name="description" content="Jarvis, a personal voice assistant">
 <meta name="robots" content="noindex, nofollow">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob: data:; connect-src 'self' https://generativelanguage.googleapis.com https://api.groq.com https://api.fish.audio https://api.elevenlabs.io https://api.open-meteo.com https://api.github.com; worker-src 'self'; manifest-src 'self'; base-uri 'self'; form-action 'self'; object-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob: data:; connect-src 'self' https://generativelanguage.googleapis.com https://api.groq.com https://api.fish.audio https://api.elevenlabs.io https://api.open-meteo.com https://geocoding-api.open-meteo.com https://en.wikipedia.org https://api.github.com; worker-src 'self'; manifest-src 'self'; base-uri 'self'; form-action 'self'; object-src 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="application-name" content="Jarvis">
 <meta property="og:type" content="website">
@@ -126,7 +126,7 @@ body{
 @media (prefers-reduced-motion:reduce){#btn-mic.live{animation:none}}
 
 
-/* v11.8.2 Iron Man HUD */
+/* v12.0.0 Iron Man HUD */
 :root{--panel:#071224;--hud:rgba(110,200,255,.55)}
 body{background:radial-gradient(80% 60% at 50% 30%,#0a1c38,#02040a 75%)}
 #bg::before{content:"";position:absolute;inset:0;opacity:.10;background:repeating-linear-gradient(0deg,transparent 0 3px,rgba(140,220,255,.35) 3px 4px);mix-blend-mode:screen}
@@ -166,7 +166,7 @@ body[data-state="error"] #orb-ring{border-color:rgba(255,122,122,.9);box-shadow:
 @media (max-height:700px){#orb-wrap{width:min(48vw,210px,30dvh)!important}#telemetry{display:none}}
 
 
-/* v11.8.2 Claude playtest HUD merge */
+/* v12.0.0 Claude playtest HUD merge */
 #orb-wrap{--orb:min(58vw,260px,36dvh);display:block;width:var(--orb)!important;height:var(--orb)!important;max-height:none;aspect-ratio:auto!important}
 #orb{position:absolute;inset:0;width:100%;height:100%;aspect-ratio:auto}
 #top-actions{flex:none;gap:6px}
@@ -183,7 +183,7 @@ body[data-state="error"] #orb-ring{border-color:rgba(255,122,122,.9);box-shadow:
 @media (max-width:360px){#brand{letter-spacing:.2em}#top-actions .chip{padding:8px 7px;letter-spacing:.02em}}
 @media (max-height:700px){#orb-wrap{--orb:min(48vw,210px,30dvh)}}
 .tchip[data-on="0"]{opacity:.45;border-style:dashed}
-/* v11.8.2 3D orb: fewer boxes, more dark space */
+/* v12.0.0 3D orb: fewer boxes, more dark space */
 .orb3d{position:absolute;left:50%;top:50%;width:170%;height:170%;transform:translate(-50%,-50%);pointer-events:none}
 .has-orb3d #orb,.has-orb3d #orb-ring{display:none}
 .has-orb3d #orb-wrap{--orb:min(74vw,330px,40dvh);max-width:none;cursor:grab}
@@ -223,21 +223,45 @@ body[data-state="error"] #orb-ring{border-color:rgba(255,122,122,.9);box-shadow:
   .has-orb3d>#topbar{grid-area:1/1/2/3}.has-orb3d>#stage{grid-area:2/1/5/2;justify-content:center}.has-orb3d>#focus{grid-area:2/2}
   .has-orb3d>#transcript{grid-area:3/2}.has-orb3d>#composer{grid-area:4/2;margin:0}.has-orb3d>#transcript{margin:0 12px;min-height:0}.has-orb3d>#focus{max-height:calc(100dvh - 180px)}.has-orb3d>#focus{width:auto;margin:0 12px}
   .has-orb3d #orb-wrap{--orb:min(34vw,52dvh)}.has-orb3d #status-panel{min-width:0}.has-orb3d #status{font-size:15px}.has-orb3d #substatus{display:none}}
+
+/* v12.0.0 agent */
+#composer{position:relative}
+#input{padding-right:50px}
+#btn-photo{position:absolute;width:44px;height:44px;display:grid;place-items:center;background:none;border:0;color:var(--accent2);cursor:pointer;grid-column:2;justify-self:end;align-self:center;right:2px}
+#btn-photo{position:relative;grid-row:1}#btn-mic,#input,#btn-send,#btn-stop{grid-row:1}#input{grid-column:2}
+#btn-photo:focus-visible{outline:2px solid #fff;outline-offset:-4px;border-radius:8px}
+#photo-chip{position:relative;z-index:3;flex:none;display:flex;align-items:center;gap:10px;margin:6px 16px 0;padding:6px 6px 6px 8px;background:#0b2242;border-radius:12px;font-size:14px}
+#photo-chip span{flex:1;min-width:0}#photo-chip img{width:44px;height:44px;object-fit:cover;border-radius:8px}#photo-chip .chip{min-height:44px}
+.msg.jarvis{display:flex;flex-direction:column}
+.shot{display:block;width:min(180px,50vw);border-radius:10px;margin-bottom:8px}
+.steps{order:-1;list-style:none;margin:0 0 8px;padding:0;font-size:14px;color:var(--muted)}
+.steps li{display:flex;gap:8px;padding:2px 0;overflow-wrap:anywhere}
+.steps li::before{content:"";flex:none;width:9px;height:9px;margin-top:6px;border-radius:50%;background:var(--ok)}
+.steps li[data-s=run]::before{background:#ffb84d;animation:pulse-step 1s infinite}.steps li[data-s=fail]::before{background:var(--danger)}
+@keyframes pulse-step{50%{opacity:.3}}
+@media (prefers-reduced-motion:reduce){.steps li::before{animation:none!important}}
+a.chip{display:inline-flex;align-items:center;text-decoration:none;color:var(--ink)}
+.choices .chip{text-align:left;max-width:100%}
+.sources{margin:8px 0 0;font-size:13px;color:var(--muted)}.sources a{color:var(--accent)}
+.pair{display:flex;gap:8px;align-items:stretch}.pair input{flex:1}.pair .primary{margin-top:6px;white-space:nowrap}
+#lane-pick{width:100%;margin-top:6px;background:#040d1e;border:1px solid var(--line);border-radius:6px;color:var(--ink);padding:12px 14px;font-size:16px}
+details summary{cursor:pointer;min-height:44px;display:flex;align-items:center;color:var(--accent)}
 [hidden]{display:none!important}
 
 </style>
-<!-- CSS inlined 11.8.2: HUD can never render unstyled if styles.css/SW cache fails -->
-<script src="./brian-voice.js?v=11.8.2" defer></script>
-<script src="./learn.js?v=11.8.2" defer></script>
-<script src="./orb3d.js?v=11.8.2" defer></script>
-<script src="./app.js?v=11.8.2" defer></script>
+<!-- CSS inlined 12.0.0: HUD can never render unstyled if styles.css/SW cache fails -->
+<script src="./brian-voice.js?v=12.0.0" defer></script>
+<script src="./learn.js?v=12.0.0" defer></script>
+<script src="./orb3d.js?v=12.0.0" defer></script>
+<script src="./agent.js?v=12.0.0" defer></script>
+<script src="./app.js?v=12.0.0" defer></script>
 </head>
 <body data-state="idle">
 <div id="bg" aria-hidden="true"></div>
 <div id="hud-frame" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
 
 <header id="topbar">
-  <div id="brand">JARVIS <span id="ver">v11.8.2</span></div>
+  <div id="brand">JARVIS <span id="ver">v12.0.0</span></div>
   <div id="top-actions">
     <button id="btn-brief" class="chip" type="button">Brief</button>
     <button id="btn-memory" class="chip" type="button">Memory</button>
@@ -272,11 +296,14 @@ body[data-state="error"] #orb-ring{border-color:rgba(255,122,122,.9);box-shadow:
 
 <section id="transcript" aria-label="Conversation"></section>
 
+<div id="photo-chip" hidden><img id="photo-thumb" alt="Photo to send"><span>Photo ready. Ask about it, or tap Send.</span><button id="photo-drop" class="chip" type="button">Remove</button></div>
 <form id="composer">
   <button id="btn-mic" type="button" aria-label="Talk">
     <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 10a7 7 0 0 0 14 0M12 19v3"/></svg>
   </button>
   <input id="input" type="text" placeholder="Speak or type, sir…" autocomplete="off" enterkeyhint="send">
+  <button id="btn-photo" type="button" aria-label="Add a photo"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="M3 8h4l2-3h6l2 3h4v11H3z"/><circle cx="12" cy="13" r="3.6"/></svg></button>
+  <input id="photo-file" type="file" accept="image/*" hidden>
   <button id="btn-stop" type="button" hidden>Stop</button>
   <button id="btn-send" type="submit">Send</button>
 </form>
@@ -286,6 +313,16 @@ body[data-state="error"] #orb-ring{border-color:rgba(255,122,122,.9);box-shadow:
 <aside id="settings" class="sheet" hidden aria-label="Settings">
   <div class="sheet-head"><h2>Settings</h2><button class="chip close-sheet" type="button">Done</button></div>
   <div class="sheet-body">
+    <h3>Lane</h3>
+    <label for="lane-pick">Working in</label>
+    <select id="lane-pick"></select>
+    <p class="hint">Each lane keeps its own tasks, facts and chat. Items in General show in every lane. <span id="lane-note"></span></p>
+    <form id="lane-form" class="pair"><input id="lane-new" type="text" maxlength="30" autocomplete="off" aria-label="New lane name" placeholder="New lane name"><button class="primary" type="submit">Add lane</button></form>
+    <h3>Backup</h3>
+    <p class="hint">Jarvis lives only on this device. Save a copy now and then. Keys are never included, but the file does hold your facts and chat, so keep it private.</p>
+    <button id="backup-btn" class="primary" type="button">Save a backup</button>
+    <button id="restore-btn" class="primary" type="button">Restore from backup</button>
+    <input id="restore-file" type="file" accept="application/json,.json" hidden>
     <h3>Voice</h3>
     <label>Voice engine
       <select data-set="ttsEngine">
@@ -327,10 +364,12 @@ body[data-state="error"] #orb-ring{border-color:rgba(255,122,122,.9);box-shadow:
     </label>
     <p class="hint"><a href="https://elevenlabs.io" target="_blank" rel="noopener">elevenlabs.io</a> → profile → API Keys. Library voices via API need a paid plan (Starter ~$6/mo).</p>
     <div id="key-count" class="result"></div>
+    <p class="hint">Google says it may use what you send on the free Gemini plan to improve its products. Keep client and personal details out of it, or use a paid key.</p>
     <button id="btn-remove-keys" class="danger" type="button">Remove saved keys</button>
 
     <h3>Brain</h3>
     <label>Gemini model <input data-set="geminiModel" type="text" spellcheck="false" autocapitalize="off" autocomplete="off"></label>
+    <label>Gemini model for hard questions <input data-set="geminiDeep" type="text" spellcheck="false" autocapitalize="off" autocomplete="off"></label>
     <label>Groq model <input data-set="groqModel" type="text" spellcheck="false" autocapitalize="off" autocomplete="off"></label>
     <label>Your name <input data-set="userName" type="text" autocomplete="off" placeholder="Your name"></label>
     <label>Reply length
@@ -342,6 +381,7 @@ body[data-state="error"] #orb-ring{border-color:rgba(255,122,122,.9);box-shadow:
     </label>
     <label class="check"><input data-set="speak" type="checkbox"> Speak replies aloud</label>
     <label class="check"><input data-set="followUp" type="checkbox"> Keep listening after reply</label>
+    <label class="check"><input data-set="bargeIn" type="checkbox"> Let me talk over him (experimental, keeps the mic on while he speaks)</label>
     <label class="check"><input data-set="tilt" type="checkbox"> Tilt phone to turn the orb</label>
     <label>Orb colour
       <select data-set="orbTheme">
@@ -355,6 +395,14 @@ body[data-state="error"] #orb-ring{border-color:rgba(255,122,122,.9);box-shadow:
     <h3>Diagnostics</h3>
     <p class="hint">Presence only — key values are never shown. Say “diagnostics” any time.</p>
     <div id="diagnostics" class="result" role="status" style="white-space:pre-wrap"></div>
+    <details><summary>Apple Shortcuts worth making</summary>
+      <p class="hint">Make each one in the Shortcuts app with this exact name, then say “run shortcut” and the name.</p>
+      <ul class="hint">
+        <li><b>Jarvis Home</b>: add your HomeKit scenes, such as lights off and doors locked.</li>
+        <li><b>Jarvis Drive</b>: turn on Driving Focus, then start a playlist.</li>
+        <li><b>Jarvis Note</b>: Receive text, then Append to Note. Say “run shortcut Jarvis Note with” and your note.</li>
+        <li><b>Jarvis Wake</b>: Receive text, then Create Alarm. Say “run shortcut Jarvis Wake with 6:30 am”.</li>
+      </ul></details>
     <p class="hint" id="about-line"></p>
   </div>
 </aside>
