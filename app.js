@@ -16,7 +16,7 @@
 'use strict';
 
 /* ── Config ─────────────────────────────────────────────────────────── */
-const VERSION = '11.2.0';
+const VERSION = '11.2.1';
 const BRIAN_ID = '65c0b8155c464a648161af8877404f11'; // Brian British, Fish Audio
 const DANIEL_ID = 'onwK4e9ZLuTAKqWW03F9';            // Daniel, ElevenLabs (retires Dec 31 2026)
 const DEFAULTS = {

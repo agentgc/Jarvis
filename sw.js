@@ -6,7 +6,7 @@
  * cache storage. This worker only ever deletes caches that carry its own prefix.
  */
 'use strict';
-const VERSION = '11.2.0';
+const VERSION = '11.2.1';
 const PREFIX = 'jarvis-shell-';
 const CACHE = PREFIX + VERSION;
 const CORE = ['./index.html', './styles.css', './app.js', './brian-voice.js', './manifest.webmanifest'];
@@ -46,9 +46,16 @@ self.addEventListener('fetch', (event) => {
   // APIs, weather and everything else off-origin always goes straight to the network.
   if (u.origin !== self.location.origin || !u.href.startsWith(self.registration.scope)) return;
 
+  // Wolf Tools live under tools/ on the same origin. They are NOT the Jarvis
+  // app: never intercept them. (11.2.0 matched any */index.html and served
+  // the dim Jarvis HUD for /tools/index.html -- the "grayed out" page.)
+  const scopePath = new URL(self.registration.scope).pathname;
+  if (u.pathname.startsWith(scopePath + 'tools/')) return;
+
   event.respondWith((async () => {
     const cache = await caches.open(CACHE);
-    const isAppPage = req.mode === 'navigate' && (u.pathname.endsWith('/') || u.pathname.endsWith('/index.html'));
+    const isAppPage = req.mode === 'navigate' &&
+      (u.pathname === scopePath || u.pathname === scopePath + 'index.html');
     const hit = await cache.match(isAppPage ? url('./index.html') : req, { ignoreSearch: true });
     if (hit) return hit;
     try {
