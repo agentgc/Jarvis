@@ -92,7 +92,7 @@ body{
 @media (prefers-reduced-motion:reduce){#btn-mic.live{animation:none}}
 
 
-/* v11.6.0 Iron Man HUD */
+/* v11.7.0 Iron Man HUD */
 :root{--panel:#071224;--hud:rgba(110,200,255,.55)}
 body{background:radial-gradient(80% 60% at 50% 30%,#0a1c38,#02040a 75%)}
 #bg::before{content:"";position:absolute;inset:0;opacity:.10;background:repeating-linear-gradient(0deg,transparent 0 3px,rgba(140,220,255,.35) 3px 4px);mix-blend-mode:screen}
@@ -132,3 +132,5 @@ body[data-state="error"] #orb-ring{border-color:rgba(255,122,122,.9);box-shadow:
 @media (max-height:700px){#orb-wrap{width:min(48vw,210px,30dvh)!important}#telemetry{display:none}}
 
 [hidden]{display:none!important}
+
+.tchip[data-on="0"]{opacity:.45;border-style:dashed}

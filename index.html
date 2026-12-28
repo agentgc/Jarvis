@@ -6,6 +6,8 @@
 <title>Jarvis</title>
 <meta name="description" content="Jarvis, a personal voice assistant">
 <meta name="robots" content="noindex, nofollow">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob: data:; connect-src 'self' https://generativelanguage.googleapis.com https://api.groq.com https://api.fish.audio https://api.elevenlabs.io https://api.open-meteo.com; worker-src 'self'; manifest-src 'self'; base-uri 'self'; form-action 'self'; object-src 'none'">
+<meta name="referrer" content="no-referrer">
 <meta name="application-name" content="Jarvis">
 <meta property="og:type" content="website">
 <meta property="og:title" content="Jarvis">
@@ -124,7 +126,7 @@ body{
 @media (prefers-reduced-motion:reduce){#btn-mic.live{animation:none}}
 
 
-/* v11.6.0 Iron Man HUD */
+/* v11.7.0 Iron Man HUD */
 :root{--panel:#071224;--hud:rgba(110,200,255,.55)}
 body{background:radial-gradient(80% 60% at 50% 30%,#0a1c38,#02040a 75%)}
 #bg::before{content:"";position:absolute;inset:0;opacity:.10;background:repeating-linear-gradient(0deg,transparent 0 3px,rgba(140,220,255,.35) 3px 4px);mix-blend-mode:screen}
@@ -163,19 +165,21 @@ body[data-state="error"] #orb-ring{border-color:rgba(255,122,122,.9);box-shadow:
 #toast{pointer-events:none;background:#081830;border-radius:6px;clip-path:polygon(10px 0,100% 0,100% calc(100% - 10px),calc(100% - 10px) 100%,0 100%,0 10px)}
 @media (max-height:700px){#orb-wrap{width:min(48vw,210px,30dvh)!important}#telemetry{display:none}}
 
+
+.tchip[data-on="0"]{opacity:.45;border-style:dashed}
 [hidden]{display:none!important}
 
 </style>
-<!-- CSS inlined 11.6.0: HUD can never render unstyled if styles.css/SW cache fails -->
-<script src="./brian-voice.js?v=11.6.0" defer></script>
-<script src="./app.js?v=11.6.0" defer></script>
+<!-- CSS inlined 11.7.0: HUD can never render unstyled if styles.css/SW cache fails -->
+<script src="./brian-voice.js?v=11.7.0" defer></script>
+<script src="./app.js?v=11.7.0" defer></script>
 </head>
 <body data-state="idle">
 <div id="bg" aria-hidden="true"></div>
 <div id="hud-frame" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
 
 <header id="topbar">
-  <div id="brand">JARVIS <span id="ver">v11.6.0</span></div>
+  <div id="brand">JARVIS <span id="ver">v11.7.0</span></div>
   <div id="top-actions">
     <button id="btn-brief" class="chip" type="button">Brief</button>
     <button id="btn-memory" class="chip" type="button">Memory</button>
@@ -190,9 +194,12 @@ body[data-state="error"] #orb-ring{border-color:rgba(255,122,122,.9);box-shadow:
   </button>
   <div id="status-panel"><div id="status" role="status">All systems online, sir.</div>
   <div id="substatus"></div></div>
-  <div id="telemetry" aria-hidden="true">
+  <div id="telemetry" role="status" aria-label="Capability badges">
     <span class="tchip">State <b id="t-state">IDLE</b></span>
-    <span class="tchip">Voice <b id="t-voice">BRIAN</b></span>
+    <span class="tchip">Brain <b id="t-brain">NONE</b></span>
+    <span class="tchip">Voice <b id="t-voice">DEVICE</b></span>
+    <span class="tchip">Mic <b id="t-mic">OFF</b></span>
+    <span class="tchip">Net <b id="t-net">ONLINE</b></span>
     <span class="tchip">Keys <b id="t-keys">0/4</b></span>
     <span class="tchip">Memory <b id="t-mem">0</b></span>
     <span class="tchip" id="t-clock">--:--</span>
@@ -279,7 +286,10 @@ body[data-state="error"] #orb-ring{border-color:rgba(255,122,122,.9);box-shadow:
         <option value="emerald">Emerald</option>
       </select>
     </label>
-    <p class="hint">Instant commands (no AI needed): “what time is it”, “timer 5 minutes”, “12 times 8”, “add task …”, “remember …”, “search memory for …”, “run shortcut …” (iPhone/iPad/Mac, asks first), “open youtube”, “good morning”. Teach routines: “when I say movie time, do brief and open youtube”.</p>
+    <p class="hint">Instant commands (no AI needed): “what are my tasks”, “weather”, “diagnostics”, “what can you do”, “timer 5 minutes”, “12 times 8”, “add task …”, “remember …”, “search memory for …”, “run shortcut …” (iPhone/iPad/Mac, asks first), “open youtube”, “good morning”. Teach routines: “when I say movie time, do brief and open youtube”.</p>
+    <h3>Diagnostics</h3>
+    <p class="hint">Presence only — key values are never shown. Say “diagnostics” any time.</p>
+    <div id="diagnostics" class="result" role="status" style="white-space:pre-wrap"></div>
     <p class="hint" id="about-line"></p>
   </div>
 </aside>
