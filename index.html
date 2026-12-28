@@ -126,7 +126,7 @@ body{
 @media (prefers-reduced-motion:reduce){#btn-mic.live{animation:none}}
 
 
-/* v11.7.0 Iron Man HUD */
+/* v11.7.1 Iron Man HUD */
 :root{--panel:#071224;--hud:rgba(110,200,255,.55)}
 body{background:radial-gradient(80% 60% at 50% 30%,#0a1c38,#02040a 75%)}
 #bg::before{content:"";position:absolute;inset:0;opacity:.10;background:repeating-linear-gradient(0deg,transparent 0 3px,rgba(140,220,255,.35) 3px 4px);mix-blend-mode:screen}
@@ -166,20 +166,36 @@ body[data-state="error"] #orb-ring{border-color:rgba(255,122,122,.9);box-shadow:
 @media (max-height:700px){#orb-wrap{width:min(48vw,210px,30dvh)!important}#telemetry{display:none}}
 
 
+/* v11.7.1 Claude playtest HUD merge */
+#orb-wrap{--orb:min(58vw,260px,36dvh);display:block;width:var(--orb)!important;height:var(--orb)!important;max-height:none;aspect-ratio:auto!important}
+#orb{position:absolute;inset:0;width:100%;height:100%;aspect-ratio:auto}
+#top-actions{flex:none;gap:6px}
+#top-actions .chip{min-height:40px}
+#brand{min-width:0;overflow:hidden;white-space:nowrap}
+#brand #ver{display:block}
+#brand::after{content:none}
+.msg{min-width:0;flex:none;overflow-wrap:anywhere;word-break:normal}
+.msg .chip{margin-top:8px;min-height:40px}
+.row{align-items:flex-start}
+.row>span{flex:1 1 0;min-width:0;overflow-wrap:anywhere;white-space:normal}
+#toast{top:calc(62px + var(--safe-t));bottom:auto;width:max-content;max-width:calc(100vw - 32px)}
+#context-input{width:100%;min-height:120px;margin-top:6px;padding:12px;font:16px/1.4 inherit;color:var(--ink);background:#040d1e;border:1px solid var(--line);border-radius:6px}
+@media (max-width:360px){#brand{letter-spacing:.2em}#top-actions .chip{padding:8px 7px;letter-spacing:.02em}}
+@media (max-height:700px){#orb-wrap{--orb:min(48vw,210px,30dvh)}}
 .tchip[data-on="0"]{opacity:.45;border-style:dashed}
 [hidden]{display:none!important}
 
 </style>
-<!-- CSS inlined 11.7.0: HUD can never render unstyled if styles.css/SW cache fails -->
-<script src="./brian-voice.js?v=11.7.0" defer></script>
-<script src="./app.js?v=11.7.0" defer></script>
+<!-- CSS inlined 11.7.1: HUD can never render unstyled if styles.css/SW cache fails -->
+<script src="./brian-voice.js?v=11.7.1" defer></script>
+<script src="./app.js?v=11.7.1" defer></script>
 </head>
 <body data-state="idle">
 <div id="bg" aria-hidden="true"></div>
 <div id="hud-frame" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
 
 <header id="topbar">
-  <div id="brand">JARVIS <span id="ver">v11.7.0</span></div>
+  <div id="brand">JARVIS <span id="ver">v11.7.1</span></div>
   <div id="top-actions">
     <button id="btn-brief" class="chip" type="button">Brief</button>
     <button id="btn-memory" class="chip" type="button">Memory</button>
@@ -188,8 +204,8 @@ body[data-state="error"] #orb-ring{border-color:rgba(255,122,122,.9);box-shadow:
 </header>
 
 <main id="stage">
-  <button id="orb-wrap" style="width:min(58vw,260px,36dvh);aspect-ratio:1/1;background:none;border:0;padding:0" type="button" aria-label="Tap to talk">
-    <canvas id="orb" width="640" height="640" style="width:100%;height:100%;display:block"></canvas>
+  <button id="orb-wrap" type="button" aria-label="Tap to talk">
+    <canvas id="orb" width="640" height="640"></canvas>
     <span id="orb-ring" aria-hidden="true"></span>
   </button>
   <div id="status-panel"><div id="status" role="status">All systems online, sir.</div>
@@ -306,6 +322,10 @@ body[data-state="error"] #orb-ring{border-color:rgba(255,122,122,.9);box-shadow:
     <h3>Facts Jarvis remembers</h3>
     <div id="fact-list"></div>
     <form id="fact-add"><input id="fact-input" type="text" placeholder="Remember that…" autocomplete="off"><button class="primary" type="submit">Save</button></form>
+    <h3>Private context</h3>
+    <label for="context-input">Background Jarvis should always know. Kept on this device, and sent to your AI provider with each AI question.</label>
+    <textarea id="context-input" maxlength="6000"></textarea>
+    <button id="context-save" class="primary" type="button">Save context</button>
     <h3>Routines</h3>
     <div id="routine-list"></div>
     <p class="hint">Teach by voice or text: “when I say movie time, do brief and open youtube”.</p>

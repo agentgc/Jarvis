@@ -92,7 +92,7 @@ body{
 @media (prefers-reduced-motion:reduce){#btn-mic.live{animation:none}}
 
 
-/* v11.7.0 Iron Man HUD */
+/* v11.7.1 Iron Man HUD */
 :root{--panel:#071224;--hud:rgba(110,200,255,.55)}
 body{background:radial-gradient(80% 60% at 50% 30%,#0a1c38,#02040a 75%)}
 #bg::before{content:"";position:absolute;inset:0;opacity:.10;background:repeating-linear-gradient(0deg,transparent 0 3px,rgba(140,220,255,.35) 3px 4px);mix-blend-mode:screen}
@@ -133,4 +133,20 @@ body[data-state="error"] #orb-ring{border-color:rgba(255,122,122,.9);box-shadow:
 
 [hidden]{display:none!important}
 
+/* v11.7.1 Claude playtest HUD merge */
+#orb-wrap{--orb:min(58vw,260px,36dvh);display:block;width:var(--orb)!important;height:var(--orb)!important;max-height:none;aspect-ratio:auto!important}
+#orb{position:absolute;inset:0;width:100%;height:100%;aspect-ratio:auto}
+#top-actions{flex:none;gap:6px}
+#top-actions .chip{min-height:40px}
+#brand{min-width:0;overflow:hidden;white-space:nowrap}
+#brand #ver{display:block}
+#brand::after{content:none}
+.msg{min-width:0;flex:none;overflow-wrap:anywhere;word-break:normal}
+.msg .chip{margin-top:8px;min-height:40px}
+.row{align-items:flex-start}
+.row>span{flex:1 1 0;min-width:0;overflow-wrap:anywhere;white-space:normal}
+#toast{top:calc(62px + var(--safe-t));bottom:auto;width:max-content;max-width:calc(100vw - 32px)}
+#context-input{width:100%;min-height:120px;margin-top:6px;padding:12px;font:16px/1.4 inherit;color:var(--ink);background:#040d1e;border:1px solid var(--line);border-radius:6px}
+@media (max-width:360px){#brand{letter-spacing:.2em}#top-actions .chip{padding:8px 7px;letter-spacing:.02em}}
+@media (max-height:700px){#orb-wrap{--orb:min(48vw,210px,30dvh)}}
 .tchip[data-on="0"]{opacity:.45;border-style:dashed}
