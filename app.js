@@ -4,6 +4,11 @@
  * github.com/codeWithNitish01/OpenUltron); no OpenUltron code copied/run.
  * Streaming brain (Gemini primary, Groq fallback) feeding a sentence-by-sentence
  * voice pipeline. Voice engines: Fish Brian (default), ElevenLabs Daniel, device.
+ * One-voice rule (11.2.0): one TTS engine is locked per reply (engine, model,
+ * voice and keys snapshotted when the reply starts); embedded Brian clips only
+ * play when they match that lock (Fish + Drama 3, the model they were rendered
+ * with); a voice failure restarts the WHOLE reply once in device voice and
+ * never switches voice mid-reply. A second failure stops the reply.
  * Keys are Gavin's own (BYOK), entered in Settings, stored only in this browser.
  * Storage prefix stays "jarvis10.*" so keys/facts/tasks/chat from v10 carry over.
  */
@@ -11,7 +16,7 @@
 'use strict';
 
 /* ── Config ─────────────────────────────────────────────────────────── */
-const VERSION = '11.1.0';
+const VERSION = '11.2.0';
 const BRIAN_ID = '65c0b8155c464a648161af8877404f11'; // Brian British, Fish Audio
 const DANIEL_ID = 'onwK4e9ZLuTAKqWW03F9';            // Daniel, ElevenLabs (retires Dec 31 2026)
 const DEFAULTS = {
@@ -243,32 +248,46 @@ const Api = {
   },
 };
 
-/* ── Voice out: Fish Brian / ElevenLabs Daniel / device ─────────────── */
+/* ── Voice out: Fish Brian / ElevenLabs Daniel / device ───────────────
+ * One-voice: a reply never reads live settings. Voice.lock() snapshots the
+ * engine, model, voice id and keys when the reply starts, and every sentence
+ * of that reply (including prefetches) synthesises from that snapshot, so
+ * changing Settings mid-reply cannot switch the voice mid-reply. */
 const Voice = {
-  async synth(text) {
-    const eng = S().ttsEngine;
-    if (eng === 'fish') return this.fish(text);
-    if (eng === 'eleven') return this.eleven(text);
+  lock(engine) {
+    const s = S();
+    return Object.freeze({
+      engine: engine || s.ttsEngine,
+      fishModel: s.fishModel, fishKey: s.fishKey.trim(),
+      elevenKey: s.elevenKey.trim(), elevenVoiceId: (s.elevenVoiceId || DANIEL_ID).trim(),
+    });
+  },
+  async synth(text, lock) {
+    const l = lock || this.lock();
+    if (l.engine === 'fish') return this.fish(text, l);
+    if (l.engine === 'eleven') return this.eleven(text, l);
     return null; // device handled by Speaker
   },
-  engineLabel() {
-    return { fish: `Fish Brian (${S().fishModel})`, eleven: 'ElevenLabs Daniel', device: 'device voice' }[S().ttsEngine];
+  engineLabel(lock) {
+    const l = lock || this.lock();
+    return { fish: `Fish Brian (${l.fishModel})`, eleven: 'ElevenLabs Daniel', device: 'device voice' }[l.engine];
   },
-  async fish(text) {
-    if (!S().fishKey.trim()) throw Object.assign(new Error('No Fish key saved. Add it in Settings, sir.'), { code: 'nokey' });
+  async fish(text, lock) {
+    const l = lock || this.lock();
+    if (!l.fishKey) throw Object.assign(new Error('No Fish key saved. Add it in Settings, sir.'), { code: 'nokey' });
     const r = await Api.fetchT('https://api.fish.audio/v1/tts', {
       method: 'POST',
-      headers: { 'Authorization': `Bearer ${S().fishKey.trim()}`, 'Content-Type': 'application/json', 'model': S().fishModel },
+      headers: { 'Authorization': `Bearer ${l.fishKey}`, 'Content-Type': 'application/json', 'model': l.fishModel },
       body: JSON.stringify({ text, reference_id: BRIAN_ID, format: 'mp3', latency: 'normal', temperature: 0.85 }),
     }, 30000, 'Fish Audio');
     return this.decode(await r.arrayBuffer());
   },
-  async eleven(text) {
-    if (!S().elevenKey.trim()) throw Object.assign(new Error('No ElevenLabs key saved. Add it in Settings, sir.'), { code: 'nokey' });
-    const vid = (S().elevenVoiceId || DANIEL_ID).trim();
-    const r = await Api.fetchT(`https://api.elevenlabs.io/v1/text-to-speech/${encodeURIComponent(vid)}?output_format=mp3_44100_128`, {
+  async eleven(text, lock) {
+    const l = lock || this.lock();
+    if (!l.elevenKey) throw Object.assign(new Error('No ElevenLabs key saved. Add it in Settings, sir.'), { code: 'nokey' });
+    const r = await Api.fetchT(`https://api.elevenlabs.io/v1/text-to-speech/${encodeURIComponent(l.elevenVoiceId)}?output_format=mp3_44100_128`, {
       method: 'POST',
-      headers: { 'xi-api-key': S().elevenKey.trim(), 'Content-Type': 'application/json' },
+      headers: { 'xi-api-key': l.elevenKey, 'Content-Type': 'application/json' },
       body: JSON.stringify({ text, model_id: 'eleven_flash_v2_5', voice_settings: { stability: 0.55, similarity_boost: 0.8, style: 0.15, use_speaker_boost: true } }),
     }, 30000, 'ElevenLabs');
     return this.decode(await r.arrayBuffer());
@@ -284,61 +303,132 @@ const Voice = {
     }
     return { src: URL.createObjectURL(new Blob([data], { type: 'audio/mpeg' })) };
   },
-  clipFor(text) {
+  /* Embedded clips are Brian rendered on Fish Drama 3, so they are the same
+   * voice only under a Fish + Drama 3 lock. Under any other lock (Fish S3,
+   * ElevenLabs, device, or a whole-reply restart) they stay off — a fixed
+   * line is synthesised by the locked engine like every other sentence. */
+  clipFor(text, lock) {
+    const l = lock || this.lock();
+    if (l.engine !== 'fish' || l.fishModel !== 'drama-3') return null;
     const k = normKey(text);
     return (window.BRIAN_CLIPS && window.BRIAN_CLIPS[k]) || null;
   },
 };
 
-/* Speaker: sentence queue, prefetches next clip while one plays.
- * Interrupt anytime via stop(). Embedded Drama clips play first for fixed lines. */
+/* Speaker: sentence queue grouped by reply, prefetches next clip while one
+ * plays. Interrupt anytime via stop().
+ *
+ * One-voice contract:
+ * - beginReply() locks ONE engine (Voice.lock) for the whole reply. Streamed
+ *   sentences, the brief's greeting + summary, etc. all enqueue against that
+ *   reply, so they can never split across engines. A bare enqueue() is its
+ *   own single-line reply.
+ * - sealReply() marks a streamed reply complete; until then the speaker
+ *   does not go idle / follow up just because the queue momentarily drained.
+ * - On any voice failure the reply is restarted from its first sentence in
+ *   device voice (once), discarding its queued/prefetched clips — the voice
+ *   never switches mid-reply. Sentences still streaming in join the
+ *   restarted reply. A failure in device voice, or a second failure, stops
+ *   that reply with a toast instead of switching again. */
 const Speaker = {
   queue: [], playing: false, dead: false, source: null, el: null, end: null, pulse: 0, lastError: '',
+  gen: 0, replies: new Set(), openReplies: new Set(),
+  beginReply() {
+    const reply = {
+      id: uid('r'), lock: Voice.lock(), texts: [], sealed: false,
+      restarted: false, failed: false, cancelled: false, deviceVoice: undefined,
+    };
+    this.replies.add(reply); this.openReplies.add(reply);
+    return reply;
+  },
+  sealReply(reply) {
+    if (!reply) return;
+    reply.sealed = true;
+    this.openReplies.delete(reply);
+    this.maybeFinish();
+  },
   enqueue(text, opts = {}) {
     const clean = speakable(text);
-    if (!/[\p{L}\p{N}]/u.test(clean)) return;
-    this.queue.push({ text: clean, clip: null, forceClip: !!opts.forceClip });
+    if (!/[\p{L}\p{N}]/u.test(clean)) return null;
+    const reply = opts.reply || this.beginReply();
+    if (reply.cancelled || reply.failed) return reply;
+    reply.texts.push(clean);
+    const item = { text: clean, clip: null, reply };
+    // Keep a reply contiguous: a late streamed sentence goes after its own
+    // reply's queued sentences, not behind a different reply queued since.
+    let at = this.queue.length;
+    for (let i = this.queue.length - 1; i >= 0; i--) {
+      if (this.queue[i].reply === reply) { at = i + 1; break; }
+    }
+    this.queue.splice(at, 0, item);
+    if (!opts.reply) this.sealReply(reply);
     this.prefetch(); this.run();
+    return reply;
   },
   prefetch() {
     for (const it of this.queue.slice(0, 2)) {
-      if (it.clip || S().ttsEngine === 'device') continue;
-      const embedded = Voice.clipFor(it.text);
-      if (embedded && (S().ttsEngine === 'fish' || it.forceClip)) { it.clip = Promise.resolve({ src: embedded, embedded: true }); continue; }
-      it.clip = Voice.synth(it.text); it.clip.catch(() => {});
+      if (it.clip || it.reply.cancelled || it.reply.failed) continue;
+      const lock = it.reply.lock;
+      if (lock.engine === 'device') continue;
+      const embedded = Voice.clipFor(it.text, lock);
+      if (embedded) { it.clip = Promise.resolve({ src: embedded, embedded: true }); continue; }
+      it.clip = Voice.synth(it.text, lock); it.clip.catch(() => {});
+    }
+  },
+  maybeFinish() {
+    if (this.playing || this.queue.length || this.openReplies.size) return;
+    this.pulse = 0;
+    if (!this.dead && App.state === 'speaking') {
+      App.setState('idle', 'At your service, sir.');
+      Conversation.maybeFollowUp();
     }
   },
   async run() {
     if (this.playing) return;
     this.playing = true; this.dead = false;
-    while (this.queue.length && !this.dead) {
+    const gen = this.gen;
+    while (this.queue.length && gen === this.gen) {
       const it = this.queue.shift();
+      const reply = it.reply;
+      if (reply.cancelled || reply.failed) continue;
       if (App.state !== 'listening') App.setState('speaking', 'Speaking…');
       this.prefetch();
       try {
-        const embedded = Voice.clipFor(it.text);
-        if (embedded && (S().ttsEngine === 'fish' || it.forceClip)) {
+        const lock = reply.lock;
+        const embedded = Voice.clipFor(it.text, lock);
+        if (embedded) {
           await this.playClip({ src: embedded });
-        } else if (S().ttsEngine !== 'device') {
-          const clip = await (it.clip || Voice.synth(it.text));
-          if (this.dead) break;
+        } else if (lock.engine !== 'device') {
+          const clip = await (it.clip || Voice.synth(it.text, lock));
+          if (gen !== this.gen) break;
           await this.playClip(clip);
         } else {
-          await this.device(it.text);
+          await this.device(it.text, reply);
         }
         this.lastError = '';
       } catch (e) {
-        if (this.dead) break;
-        this.lastError = Api.explain(e, Voice.engineLabel());
-        UI.toast(this.lastError + ' Falling back to device voice for this line.', 7000);
-        try { await this.device(it.text); } catch { /* locked */ }
+        if (gen !== this.gen) break;
+        this.lastError = Api.explain(e, Voice.engineLabel(reply.lock));
+        if (!reply.restarted && reply.lock.engine !== 'device') {
+          // Restart the WHOLE reply in one voice; never patch this line
+          // with a different voice and carry on.
+          reply.restarted = true;
+          reply.lock = Voice.lock('device');
+          reply.deviceVoice = undefined;
+          const replay = reply.texts.map((t) => ({ text: t, clip: null, reply }));
+          this.queue = [...replay, ...this.queue.filter((q) => q.reply !== reply)];
+          UI.toast(this.lastError + ' Restarting the whole reply in device voice, sir — no mid-reply voice switch.', 7000);
+        } else {
+          reply.failed = true;
+          this.queue = this.queue.filter((q) => q.reply !== reply);
+          // An unsealed (still streaming) reply stays "open" until sealReply,
+          // so follow-up listening cannot start while the brain is writing.
+          UI.toast(this.lastError + ' Reply stopped, sir — not switching voices mid-reply.', 7000);
+        }
       }
+      if (reply.sealed && !this.queue.some((q) => q.reply === reply)) this.replies.delete(reply);
     }
-    this.playing = false; this.pulse = 0;
-    if (!this.dead && App.state === 'speaking') {
-      App.setState('idle', 'At your service, sir.');
-      Conversation.maybeFollowUp();
-    }
+    if (gen === this.gen) { this.playing = false; this.maybeFinish(); }
   },
   playClip(clip) {
     const ctx = AudioIO.ensure();
@@ -359,13 +449,21 @@ const Speaker = {
       el.play().catch((e) => reject(Object.assign(new Error('Sound locked until you tap'), { code: 'locked', cause: e })));
     });
   },
-  device(text) {
+  device(text, reply) {
     if (!('speechSynthesis' in window)) return Promise.reject(new Error('No device voice in this browser'));
     return new Promise((resolve, reject) => {
       const u = new SpeechSynthesisUtterance(text);
-      const voices = speechSynthesis.getVoices();
-      const gb = voices.filter((v) => /en[-_]GB/i.test(v.lang));
-      const v = gb.find((x) => /daniel|arthur|oliver|male/i.test(x.name) && !/female/i.test(x.name)) || gb[0] || voices.find((x) => /^en/i.test(x.lang));
+      // Pick the device voice once per reply and reuse it: getVoices() can
+      // populate late, and re-picking per sentence could switch voices.
+      let v;
+      if (reply && reply.deviceVoice !== undefined) {
+        v = reply.deviceVoice;
+      } else {
+        const voices = speechSynthesis.getVoices();
+        const gb = voices.filter((x) => /en[-_]GB/i.test(x.lang));
+        v = gb.find((x) => /daniel|arthur|oliver|male/i.test(x.name) && !/female/i.test(x.name)) || gb[0] || voices.find((x) => /^en/i.test(x.lang)) || null;
+        if (reply) reply.deviceVoice = v;
+      }
       if (v) { u.voice = v; u.lang = v.lang; } else u.lang = 'en-GB';
       u.rate = 0.98; this.utter = u;
       let begun = false;
@@ -381,7 +479,10 @@ const Speaker = {
     });
   },
   stop() {
+    this.gen++; // stale run loops / prefetches from before the stop stand down
     this.dead = true; this.queue = []; this.pulse = 0;
+    for (const reply of this.replies) reply.cancelled = true;
+    this.replies.clear(); this.openReplies.clear();
     if (this.source) { try { this.source.stop(); } catch { /* ended */ } this.source = null; }
     if (this.el) { try { this.el.pause(); } catch { /* noop */ } }
     if ('speechSynthesis' in window) speechSynthesis.cancel();
@@ -701,14 +802,16 @@ const Conversation = {
     App.setState('thinking', 'Thinking…');
     const ac = new AbortController(); App.abort = ac;
     let spokenUpTo = 0, shown = '';
-    const feed = new SentenceFeed((sentence) => { if (S().speak && id === App.turn) Speaker.enqueue(sentence); });
+    // One locked voice for the whole streamed reply, first sentence to last.
+    const reply = S().speak ? Speaker.beginReply() : null;
+    const feed = new SentenceFeed((sentence) => { if (reply && id === App.turn) Speaker.enqueue(sentence, { reply }); });
     try {
       const { text: raw, provider } = await Brain.ask(ac.signal, (full) => {
         if (id !== App.turn) return;
         shown = full.replace(/<jarvis>[\s\S]*$/, '').trim();
         bubble.firstChild.textContent = shown || '…';
         UI.scroll();
-        if (S().speak) spokenUpTo = feed.push(full, spokenUpTo);
+        if (reply) spokenUpTo = feed.push(full, spokenUpTo);
       });
       if (id !== App.turn) return;
       const { visible, receipts } = await Brain.applyOps(raw);
@@ -719,8 +822,8 @@ const Conversation = {
       }
       Store.data.chat.push({ role: 'assistant', content: finalText, ts: Date.now() });
       Store.save('chat');
-      $('substatus').textContent = `${provider} · ${Voice.engineLabel()}`;
-      if (S().speak) feed.flush(raw, spokenUpTo);
+      $('substatus').textContent = `${provider} · ${Voice.engineLabel(reply && reply.lock)}`;
+      if (reply) { feed.flush(raw, spokenUpTo); Speaker.sealReply(reply); }
       if (!Speaker.playing && !Speaker.queue.length) {
         App.setState('idle', 'At your service, sir.');
         this.maybeFollowUp();
@@ -733,6 +836,7 @@ const Conversation = {
       setTimeout(() => { if (App.state === 'error') App.setState('idle', 'At your service, sir.'); }, 3500);
       if (/Settings/.test(e.message || '')) UI.openSheet('settings');
     } finally {
+      Speaker.sealReply(reply); // backstop: error/interrupt paths seal too
       if (App.abort === ac) App.abort = null;
       UI.scroll();
     }
@@ -756,7 +860,10 @@ const Conversation = {
       : h < 18 ? 'Good afternoon, sir. All systems are online.'
       : 'Good evening, sir. All systems are online.';
     UI.addMsg('jarvis', greet);
-    if (S().speak) Speaker.enqueue(greet, { forceClip: true });
+    // Greeting + summary are ONE reply in ONE locked voice. No forced
+    // embedded clip: it only plays if it matches the lock (Fish Drama 3).
+    const reply = S().speak ? Speaker.beginReply() : null;
+    if (reply) Speaker.enqueue(greet, { reply });
     const open = Store.data.tasks.filter((t) => !t.done);
     const today = new Date(); today.setHours(23, 59, 59, 999);
     const due = open.filter((t) => t.due && t.due <= today.getTime());
@@ -767,8 +874,8 @@ const Conversation = {
     else lines.push('No open tasks, sir. A clean slate.');
     const summary = lines.join(' ');
     UI.addMsg('jarvis', summary);
-    if (S().speak) Speaker.enqueue(summary);
-    if (!S().speak) App.setState('idle', 'At your service, sir.');
+    if (reply) { Speaker.enqueue(summary, { reply }); Speaker.sealReply(reply); }
+    else App.setState('idle', 'At your service, sir.');
   },
 };
 
@@ -1122,24 +1229,25 @@ const UI = {
     AudioIO.unlock();
     const out = $('test-result');
     const line = 'Good evening, sir. All systems are online. Shall I brief you on tomorrow?';
-    out.className = 'result'; out.textContent = `Testing ${Voice.engineLabel()}…`;
+    const lock = Voice.lock(); // one engine for the test, no fallback, no clip
+    out.className = 'result'; out.textContent = `Testing ${Voice.engineLabel(lock)}…`;
     Speaker.stop();
     try {
-      if (S().ttsEngine === 'device') {
+      if (lock.engine === 'device') {
         await Speaker.device(line);
         out.className = 'result ok';
         out.textContent = 'Played device voice. This is the robotic fallback — pick Fish Brian or ElevenLabs Daniel above for a real butler voice.';
         return;
       }
-      const clip = await Voice.synth(line);
+      const clip = await Voice.synth(line, lock);
       await Speaker.playClip(clip);
       out.className = 'result ok';
-      out.textContent = S().ttsEngine === 'fish'
-        ? `Played Brian through Fish Audio (model ${S().fishModel}). If this sounds flat versus the audition, that is the S3 model — Drama 3 in the selector above is the audition quality and needs Fish API credit.`
+      out.textContent = lock.engine === 'fish'
+        ? `Played Brian through Fish Audio (model ${lock.fishModel}). If this sounds flat versus the audition, that is the S3 model — Drama 3 in the selector above is the audition quality and needs Fish API credit.`
         : 'Played Daniel through ElevenLabs (eleven_flash_v2_5).';
     } catch (e) {
       out.className = 'result bad';
-      out.textContent = Api.explain(e, Voice.engineLabel()) + ' Nothing fell back silently — this is the exact failure.';
+      out.textContent = Api.explain(e, Voice.engineLabel(lock)) + ' Nothing fell back silently — this is the exact failure.';
     }
   },
 };
