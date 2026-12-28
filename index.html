@@ -126,7 +126,7 @@ body{
 @media (prefers-reduced-motion:reduce){#btn-mic.live{animation:none}}
 
 
-/* v11.8.1 Iron Man HUD */
+/* v11.8.2 Iron Man HUD */
 :root{--panel:#071224;--hud:rgba(110,200,255,.55)}
 body{background:radial-gradient(80% 60% at 50% 30%,#0a1c38,#02040a 75%)}
 #bg::before{content:"";position:absolute;inset:0;opacity:.10;background:repeating-linear-gradient(0deg,transparent 0 3px,rgba(140,220,255,.35) 3px 4px);mix-blend-mode:screen}
@@ -166,7 +166,7 @@ body[data-state="error"] #orb-ring{border-color:rgba(255,122,122,.9);box-shadow:
 @media (max-height:700px){#orb-wrap{width:min(48vw,210px,30dvh)!important}#telemetry{display:none}}
 
 
-/* v11.8.1 Claude playtest HUD merge */
+/* v11.8.2 Claude playtest HUD merge */
 #orb-wrap{--orb:min(58vw,260px,36dvh);display:block;width:var(--orb)!important;height:var(--orb)!important;max-height:none;aspect-ratio:auto!important}
 #orb{position:absolute;inset:0;width:100%;height:100%;aspect-ratio:auto}
 #top-actions{flex:none;gap:6px}
@@ -183,7 +183,7 @@ body[data-state="error"] #orb-ring{border-color:rgba(255,122,122,.9);box-shadow:
 @media (max-width:360px){#brand{letter-spacing:.2em}#top-actions .chip{padding:8px 7px;letter-spacing:.02em}}
 @media (max-height:700px){#orb-wrap{--orb:min(48vw,210px,30dvh)}}
 .tchip[data-on="0"]{opacity:.45;border-style:dashed}
-/* v11.8.1 3D orb: fewer boxes, more dark space */
+/* v11.8.2 3D orb: fewer boxes, more dark space */
 .orb3d{position:absolute;left:50%;top:50%;width:170%;height:170%;transform:translate(-50%,-50%);pointer-events:none}
 .has-orb3d #orb,.has-orb3d #orb-ring{display:none}
 .has-orb3d #orb-wrap{--orb:min(74vw,330px,40dvh);max-width:none;cursor:grab}
@@ -226,18 +226,18 @@ body[data-state="error"] #orb-ring{border-color:rgba(255,122,122,.9);box-shadow:
 [hidden]{display:none!important}
 
 </style>
-<!-- CSS inlined 11.8.1: HUD can never render unstyled if styles.css/SW cache fails -->
-<script src="./brian-voice.js?v=11.8.1" defer></script>
-<script src="./learn.js?v=11.8.1" defer></script>
-<script src="./orb3d.js?v=11.8.1" defer></script>
-<script src="./app.js?v=11.8.1" defer></script>
+<!-- CSS inlined 11.8.2: HUD can never render unstyled if styles.css/SW cache fails -->
+<script src="./brian-voice.js?v=11.8.2" defer></script>
+<script src="./learn.js?v=11.8.2" defer></script>
+<script src="./orb3d.js?v=11.8.2" defer></script>
+<script src="./app.js?v=11.8.2" defer></script>
 </head>
 <body data-state="idle">
 <div id="bg" aria-hidden="true"></div>
 <div id="hud-frame" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
 
 <header id="topbar">
-  <div id="brand">JARVIS <span id="ver">v11.8.1</span></div>
+  <div id="brand">JARVIS <span id="ver">v11.8.2</span></div>
   <div id="top-actions">
     <button id="btn-brief" class="chip" type="button">Brief</button>
     <button id="btn-memory" class="chip" type="button">Memory</button>

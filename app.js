@@ -32,7 +32,7 @@
 'use strict';
 
 /* ── Config ─────────────────────────────────────────────────────────── */
-const VERSION = '11.8.1';
+const VERSION = '11.8.2';
 const BRIAN_ID = '65c0b8155c464a648161af8877404f11'; // Brian British, Fish Audio
 const DANIEL_ID = 'onwK4e9ZLuTAKqWW03F9';            // Daniel, ElevenLabs (retires Dec 31 2026)
 const DEFAULTS = {
@@ -1285,7 +1285,7 @@ const Sites = {
     'Jarvis: https://agentgc.github.io/Jarvis/ repo https://github.com/agentgc/Jarvis blue Iron Man HUD, British butler voice, honest, no sycophancy.',
     'Wolf Tools: 17 tools at https://agentgc.github.io/Jarvis/tools/ (Money Shield and Credit Rebuild removed from public deploy, private copies kept).',
     'BTC Predictor: https://agentgc.github.io/BTC-/ repo https://github.com/agentgc/BTC- hourly learning, paper-only until 100+ settled trades and positive CLV, no proven edge.',
-    'Wolf Picks: https://agentgc.github.io/Sports-Prediction/ repo https://github.com/agentgc/Sports-Prediction hourly reporting needs Gavin to move setup-update.yml into .github/workflows and run it once.',
+    'Wolf Picks: https://agentgc.github.io/Sports-Prediction/ repo https://github.com/agentgc/Sports-Prediction Jarvis pulls live locked picks from https://agentgc.github.io/Sports-Prediction/data/picks.json — say "use wolf picks".',
     'Iron Talon: https://agentgc.github.io/Iron-Talon/ repo https://github.com/agentgc/Iron-Talon 3D behind-the-jet game, phone FPS/heat test before any store fees.',
     'TikTok @agent.labs: AI story videos, Adam-type voice, moving gameplay open, Orbital credit, AI label on, 5 hashtags max. Part 3 built, not posted.',
     'UGC ads: 10 prospects and drafts ready, not sent. Next is Gavin approving top 5 and filming spec samples.',
@@ -1293,14 +1293,14 @@ const Sites = {
     'Say "sites", "check sites", "github status" or "recommendations" and Jarvis reports live site/GitHub status and next steps, read-only.',
   ],
   seed() {
-    try { if (localStorage.getItem('jarvis10.projectSeed') === 'v1') return 0; } catch { /* seed anyway */ }
+    try { if (localStorage.getItem('jarvis10.projectSeed') === 'v2') return 0; } catch { /* seed anyway */ }
     let added = 0;
     this.seedFacts.forEach((text, i) => {
       if (Store.data.facts.some((f) => normKey(f.text) === normKey(text))) return;
       Store.data.facts.push({ id:'proj-' + (i + 1), text: text.slice(0, 400), ts: Date.now() }); added++;
     });
     if (added) Store.save('facts');
-    try { localStorage.setItem('jarvis10.projectSeed', 'v1'); } catch { /* optional */ }
+    try { localStorage.setItem('jarvis10.projectSeed', 'v2'); } catch { /* optional */ }
     return added;
   },
   list() {
@@ -1353,7 +1353,7 @@ const Sites = {
       for (const r of res) if (r.up && r.ms > 4000) recs.push(`${r.name} was slow (${r.ms}ms), worth a payload check.`);
       for (const r of res) if (r.repo && r.repo.issues > 0) recs.push(`${r.name} repo has ${r.repo.issues} open issue(s) to triage.`);
     } else recs.push('Say "check sites" and I will base this on live status.');
-    recs.push('Wolf Picks: move setup-update.yml into .github/workflows, set Actions read/write, run once so hourly reporting runs with nobody on it.');
+    recs.push('Say "use wolf picks" and I will pull the live locked picks and graded record.');
     recs.push('Iron Talon: phone FPS/heat/flight test before any App Store or Play fees.');
     recs.push('BTC and Wolf Picks stay paper-only until 100+ settled results with positive CLV; no proven edge yet.');
     if (!S().geminiKey.trim()) recs.push('Add a free Gemini key in Settings so Jarvis can answer beyond local commands.');
@@ -1365,7 +1365,49 @@ const Sites = {
     const last = this.lastCheck
       ? this.lastCheck.results.map((r) => `${r.name} ${r.up ? 'up' : 'down'}${r.version ? ' ' + r.version : ''}`).join(', ')
       : 'not checked this session (say "check sites")';
-    return `Projects (public links, read-only GitHub access, no token): ${reg}. GitHub profile github.com/agentgc. Last site check: ${last}. Team: Muse hub, Claude build, Grok scout, Gemini research/video. When asked for recommendations, use the standing queue: Wolf Picks workflow move, Iron Talon phone test, paper-only predictors, TikTok Part 3 ready, UGC approval. Never claim you pushed, edited or deployed anything.`;
+    return `Projects (public links, read-only GitHub access, no token): ${reg}. GitHub profile github.com/agentgc. Last site check: ${last}. Team: Muse hub, Claude build, Grok scout, Gemini research/video. When asked for recommendations, use the standing queue: live Wolf Picks on request, Iron Talon phone test, paper-only predictors, TikTok Part 3 ready, UGC approval. Never claim you pushed, edited or deployed anything.`;
+  },
+};
+
+/* ── Wolf Picks live data (11.8.2) ────────────────────────────────
+ * Pulls locked picks directly; no workflow excuse. Same-origin
+ * github.io fetch, covered by CSP connect-src 'self'. */
+const WolfPicks = {
+  url: 'https://agentgc.github.io/Sports-Prediction/data/picks.json',
+  leagues: { nba:'NBA', nfl:'NFL', cfb:'College Football', cbb:'College Basketball', mlb:'MLB', nhl:'NHL' },
+  fmt(p) {
+    const when = new Date(p.ms).toLocaleString('en-US', { weekday:'short', month:'short', day:'numeric', hour:'numeric', minute:'2-digit' });
+    const winSide = p.pick && p.pick.w, winTeam = winSide === 'h' ? p.h : p.a;
+    const hp = p.model && typeof p.model.p === 'number' ? p.model.p : null;
+    const wp = hp == null ? '' : ` (${Math.round((winSide === 'h' ? hp : 1 - hp) * 100)}% model)`;
+    let line = `${this.leagues[p.l] || String(p.l || '').toUpperCase()} ${when}: ${p.a} at ${p.h} — winner ${winTeam}${wp}`;
+    if (p.pick && p.pick.s && p.line && typeof p.line.sp === 'number') {
+      const sp = p.pick.s === 'h' ? p.line.sp : -p.line.sp;
+      line += `, spread ${p.pick.s === 'h' ? p.h : p.a} ${sp > 0 ? '+' : ''}${sp}`;
+    }
+    if (p.pick && p.pick.t && p.line && typeof p.line.tot === 'number')
+      line += `, total ${p.pick.t === 'o' ? 'Over' : 'Under'} ${p.line.tot}`;
+    if (p.res) line += ` [final ${p.res.a}-${p.res.h}]`;
+    return line;
+  },
+  async report() {
+    let j;
+    try {
+      const r = await Api.fetchT(this.url, { cache:'no-store' }, 8000, 'Wolf Picks');
+      if (!r.ok) throw new Error('HTTP ' + r.status);
+      j = await r.json();
+    } catch (e) { return `Wolf Picks data did not load just now, sir (${e.message}). Try again in a moment or open https://agentgc.github.io/Sports-Prediction/`; }
+    const all = Array.isArray(j.picks) ? j.picks : [];
+    const now = Date.now();
+    const upcoming = all.filter((p) => !p.res && p.ms > now - 3 * 3600000).sort((a, b) => a.ms - b.ms);
+    const graded = all.filter((p) => p.res);
+    if (!all.length) return 'Wolf Picks loaded, sir, but no locked picks are on file right now.';
+    const head = upcoming.length
+      ? `Wolf Picks live, sir — ${upcoming.length} locked upcoming, ${graded.length} graded on file:`
+      : `Wolf Picks live, sir — no upcoming locked picks, ${graded.length} graded on file. Most recent:`;
+    const show = (upcoming.length ? upcoming : graded.slice(-5)).slice(0, 8);
+    return head + '\n' + show.map((p) => '• ' + this.fmt(p)).join('\n')
+      + '\nPaper only, sir — no proven edge against the line yet.';
   },
 };
 
@@ -1448,6 +1490,8 @@ const Instant = {
       const caps = Capabilities.badges();
       return `Locally, sir: time, date, weather, timers, tasks, memory search, routines, math, brief and diagnostics — no AI needed. Brain is ${caps.brain}, voice ${caps.voice}, mic ${caps.mic}. Try “sites”, “check sites”, “recommendations”, “what are my tasks”, “weather” or “diagnostics”.`;
     }
+    if (/^(just )?(use |show |give me |what are |what's |whats )?(the )?(wolf picks|wolf|picks)( today| now)?$/.test(low)
+      || /^(wolf picks|picks) (today|now|please)$/.test(low)) return WolfPicks.report();
     if (/^(sites|my (sites|websites|links)|websites|links|list (my )?(sites|websites|links))$/.test(low)) return Sites.list();
     if (/^(github|github status|my github)$/.test(low)) return Sites.check();
     if (/^(check (my )?(sites|websites)|site (check|status)|are my sites (up|working))$/.test(low)) return Sites.check();
@@ -1612,7 +1656,7 @@ const Compound = {
     /^(?:weather|forecast|what(?:'s| is) the weather.*|how(?:'s| is) the weather.*)$/,
     /^(?:run |do )?(?:a |the )?(?:full )?(?:diagnostics?|systems? (?:check|report|status)|status)$/,
     /^(?:what(?:'s| is) |calculate )?[\d.]+%? (?:plus|minus|times|of|divided by|over|[-+*/]) [\d.]+$/,
-    /^(?:search memory for|find in memory) ./,
+    /^(?:search memory for|find in memory) ./, /^(?:just )?(?:use )?(?:wolf picks|picks)$/,
   ],
   known(p) { const l = p.toLowerCase(); return this.greedy.test(p) || this.safe.some((re) => re.test(l)); },
   split(text) {
@@ -1983,7 +2027,7 @@ function boot() {
     }).catch(() => { /* offline shell is optional */ });
   }
   // Test hooks (harmless in production; used by mocked-fetch tests)
-  window.__jarvis = { VERSION, Store, S, Brain, Voice, Speaker, SentenceFeed, cleanSettings, speakable, normKey, Instant, Routines, Redactor, ActionLog, Confirm, MemorySearch, Shortcuts, greeting, Capabilities, Diagnostics, Weather, safeCalc, PrivateContext, Compound, Orb, Focus, App, Learned, Sites };
+  window.__jarvis = { VERSION, Store, S, Brain, Voice, Speaker, SentenceFeed, cleanSettings, speakable, normKey, Instant, Routines, Redactor, ActionLog, Confirm, MemorySearch, Shortcuts, greeting, Capabilities, Diagnostics, Weather, safeCalc, PrivateContext, Compound, Orb, Focus, App, Learned, Sites, WolfPicks };
 }
 document.addEventListener('DOMContentLoaded', boot);
 })();
