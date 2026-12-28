@@ -221,7 +221,7 @@ body[data-state="error"] #orb-ring{border-color:rgba(255,122,122,.9);box-shadow:
 @media (max-height:480px) and (orientation:landscape){
   .has-orb3d{display:grid;grid-template:auto auto minmax(0,1fr) auto/minmax(0,38%) minmax(0,1fr)}
   .has-orb3d>#topbar{grid-area:1/1/2/3}.has-orb3d>#stage{grid-area:2/1/5/2;justify-content:center}.has-orb3d>#focus{grid-area:2/2}
-  .has-orb3d>#transcript{grid-area:3/2}.has-orb3d>#composer{grid-area:4/2;margin:0}.has-orb3d>#transcript{margin:0 12px}.has-orb3d>#focus{width:auto;margin:0 12px}
+  .has-orb3d>#transcript{grid-area:3/2}.has-orb3d>#composer{grid-area:4/2;margin:0}.has-orb3d>#transcript{margin:0 12px;min-height:0}.has-orb3d>#focus{max-height:calc(100dvh - 180px)}.has-orb3d>#focus{width:auto;margin:0 12px}
   .has-orb3d #orb-wrap{--orb:min(34vw,52dvh)}.has-orb3d #status-panel{min-width:0}.has-orb3d #status{font-size:15px}.has-orb3d #substatus{display:none}}
 [hidden]{display:none!important}
 
@@ -332,7 +332,7 @@ body[data-state="error"] #orb-ring{border-color:rgba(255,122,122,.9);box-shadow:
     <h3>Brain</h3>
     <label>Gemini model <input data-set="geminiModel" type="text" spellcheck="false" autocapitalize="off" autocomplete="off"></label>
     <label>Groq model <input data-set="groqModel" type="text" spellcheck="false" autocapitalize="off" autocomplete="off"></label>
-    <label>Your name <input data-set="userName" type="text" autocomplete="off" placeholder="Gavin"></label>
+    <label>Your name <input data-set="userName" type="text" autocomplete="off" placeholder="Your name"></label>
     <label>Reply length
       <select data-set="length">
         <option value="short">Short (spoken)</option>
