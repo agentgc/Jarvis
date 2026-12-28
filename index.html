@@ -126,15 +126,15 @@ body{
 [hidden]{display:none!important}
 
 </style>
-<!-- CSS inlined 11.3.1: HUD can never render unstyled if styles.css/SW cache fails -->
-<script src="./brian-voice.js?v=11.3.1" defer></script>
-<script src="./app.js?v=11.3.1" defer></script>
+<!-- CSS inlined 11.4.0: HUD can never render unstyled if styles.css/SW cache fails -->
+<script src="./brian-voice.js?v=11.4.0" defer></script>
+<script src="./app.js?v=11.4.0" defer></script>
 </head>
 <body>
 <div id="bg" aria-hidden="true"></div>
 
 <header id="topbar">
-  <div id="brand">JARVIS <span id="ver">v11.3.1</span></div>
+  <div id="brand">JARVIS <span id="ver">v11.4.0</span></div>
   <div id="top-actions">
     <button id="btn-brief" class="chip" type="button">Brief</button>
     <button id="btn-memory" class="chip" type="button">Memory</button>
@@ -231,7 +231,7 @@ body{
         <option value="emerald">Emerald</option>
       </select>
     </label>
-    <p class="hint">Instant commands (no AI needed): “what time is it”, “timer 5 minutes”, “12 times 8”, “add task …”, “remember …”, “open youtube”, “good morning”. Teach routines: “when I say movie time, do brief and open youtube”.</p>
+    <p class="hint">Instant commands (no AI needed): “what time is it”, “timer 5 minutes”, “12 times 8”, “add task …”, “remember …”, “search memory for …”, “run shortcut …” (iPhone/iPad/Mac, asks first), “open youtube”, “good morning”. Teach routines: “when I say movie time, do brief and open youtube”.</p>
     <p class="hint" id="about-line"></p>
   </div>
 </aside>
@@ -239,6 +239,9 @@ body{
 <aside id="memory" class="sheet" hidden aria-label="Memory">
   <div class="sheet-head"><h2>Memory</h2><button class="chip close-sheet" type="button">Done</button></div>
   <div class="sheet-body">
+    <label>Search memory
+      <input id="memory-search" type="text" placeholder="Search facts, tasks, routines…" autocomplete="off">
+    </label>
     <h3>Tasks</h3>
     <div id="task-list"></div>
     <form id="task-add"><input id="task-input" type="text" placeholder="Add a task…" autocomplete="off"><button class="primary" type="submit">Add</button></form>

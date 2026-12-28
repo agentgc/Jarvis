@@ -9,6 +9,11 @@
  * play when they match that lock (Fish + Drama 3, the model they were rendered
  * with); a voice failure restarts the WHOLE reply once in device voice and
  * never switches voice mid-reply. A second failure stops the reply.
+ * 11.4.0 safe steals (overnight GitHub research): MiniSearch-style ranked
+ * memory search (BM25 + prefix + 1-edit fuzzy, reimplemented small here —
+ * no library/CDN/model, works offline) and an Apple Shortcuts bridge
+ * (shortcuts:// URL scheme, behind the confirm sheet; app switch, no return
+ * value). Silero VAD / Kokoro deferred: WASM/model weight, iOS gates unmet.
  * Keys are Gavin's own (BYOK), entered in Settings, stored only in this browser.
  * Storage prefix stays "jarvis10.*" so keys/facts/tasks/chat from v10 carry over.
  */
@@ -16,7 +21,7 @@
 'use strict';
 
 /* ── Config ─────────────────────────────────────────────────────────── */
-const VERSION = '11.3.1';
+const VERSION = '11.4.0';
 const BRIAN_ID = '65c0b8155c464a648161af8877404f11'; // Brian British, Fish Audio
 const DANIEL_ID = 'onwK4e9ZLuTAKqWW03F9';            // Daniel, ElevenLabs (retires Dec 31 2026)
 const DEFAULTS = {
@@ -953,13 +958,90 @@ const Routines = {
   async run(routine) {
     ActionLog.log(`Routine: ${routine.phrase}`);
     // Open-link steps run last — navigation ends the page.
-    const steps = [...routine.steps].sort((a, b) => (/^open\b/i.test(a) ? 1 : 0) - (/^open\b/i.test(b) ? 1 : 0));
+    const steps = [...routine.steps].sort((a, b) => (/^(open|run shortcut|shortcut)\b/i.test(a) ? 1 : 0) - (/^(open|run shortcut|shortcut)\b/i.test(b) ? 1 : 0));
     const replies = [];
     for (const step of steps) {
       const r = await Instant.try(step, { fromRoutine: true });
       if (r) replies.push(r);
     }
     return replies.join(' ') || `Routine “${routine.phrase}” done, sir.`;
+  },
+};
+
+/* ── Memory search: MiniSearch-style ranking, reimplemented small ──────
+ * BM25 term weighting + prefix match + 1-edit fuzzy, over facts, tasks and
+ * routines already on this phone. No index is persisted (personal scale:
+ * rebuilding per query is sub-millisecond) and nothing leaves the device. */
+const MemorySearch = {
+  stop: new Set(['the','a','an','and','or','of','to','in','on','for','is','it','my','me','i','what','do','you','remember','about','search','memory','find']),
+  tokens(text) { return String(text || '').toLowerCase().split(/[^a-z0-9]+/).filter(Boolean); },
+  docs() {
+    const out = [];
+    for (const f of Store.data.facts) out.push({ kind: 'Fact', text: f.text, ref: f, ts: f.ts || 0 });
+    for (const t of Store.data.tasks) out.push({ kind: t.done ? 'Done task' : 'Task', text: t.title, ref: t, ts: t.ts || 0 });
+    for (const r of Routines.all()) out.push({ kind: 'Routine', text: `${r.phrase}: ${r.steps.join(', ')}`, ref: r, ts: r.ts || 0 });
+    return out;
+  },
+  edit1(a, b) { // true if Levenshtein distance <= 1
+    if (Math.abs(a.length - b.length) > 1) return false;
+    let i = 0, j = 0, edits = 0;
+    while (i < a.length && j < b.length) {
+      if (a[i] === b[j]) { i++; j++; continue; }
+      if (++edits > 1) return false;
+      if (a.length > b.length) i++; else if (b.length > a.length) j++; else { i++; j++; }
+    }
+    return edits + (a.length - i) + (b.length - j) <= 1;
+  },
+  search(query, limit = 5) {
+    const q = this.tokens(query).filter((w) => !this.stop.has(w));
+    const docs = this.docs().map((d) => ({ ...d, toks: this.tokens(d.text) }));
+    if (!q.length || !docs.length) return [];
+    const avgLen = docs.reduce((n, d) => n + d.toks.length, 0) / docs.length || 1;
+    const df = new Map();
+    for (const d of docs) for (const w of new Set(d.toks)) df.set(w, (df.get(w) || 0) + 1);
+    const scored = [];
+    for (const d of docs) {
+      let score = 0, matched = 0;
+      for (const qw of q) {
+        let best = 0;
+        for (const w of d.toks) {
+          if (w === qw) { best = 1; break; }
+          if (qw.length >= 3 && w.startsWith(qw)) best = Math.max(best, 0.6);
+          else if (qw.length >= 5 && this.edit1(qw, w)) best = Math.max(best, 0.4);
+        }
+        if (!best) continue;
+        matched++;
+        const idf = Math.log(1 + (docs.length - (df.get(qw) || 0) + 0.5) / ((df.get(qw) || 0) + 0.5));
+        const tf = d.toks.filter((w) => w === qw).length || 1;
+        score += best * idf * (tf * 2.2) / (tf + 1.2 * (0.25 + 0.75 * d.toks.length / avgLen));
+      }
+      if (matched) scored.push({ kind: d.kind, text: d.text, ref: d.ref, ts: d.ts, score: score * (matched / q.length) });
+    }
+    return scored.sort((a, b) => (b.score - a.score) || (b.ts - a.ts)).slice(0, limit);
+  },
+};
+
+/* ── Apple Shortcuts bridge ────────────────────────────────────────────
+ * shortcuts://run-shortcut switches to the Shortcuts app; there is no
+ * return value and Jarvis cannot see the result, so say exactly that.
+ * A shortcut can send messages or touch HomeKit, so it always confirms. */
+const Shortcuts = {
+  isApple() { return /iPhone|iPad|iPod|Macintosh/.test(navigator.userAgent || ''); },
+  url(name, input) {
+    let u = 'shortcuts://run-shortcut?name=' + encodeURIComponent(name);
+    if (input) u += '&input=text&text=' + encodeURIComponent(input);
+    return u;
+  },
+  async run(name, input) {
+    name = String(name || '').trim().slice(0, 80);
+    input = String(input || '').trim().slice(0, 500);
+    if (!name) return 'Which shortcut, sir? Say “run shortcut” and its exact name.';
+    if (input && Redactor.hasSecret(input)) return 'That input looked like a secret, sir. I will not pass it to a shortcut.';
+    if (!this.isApple()) return `The Shortcuts bridge needs an iPhone, iPad or Mac, sir — “${name}” was not run here.`;
+    if (!await Confirm.ask(`Run Apple Shortcut “${name}”${input ? ` with input “${input}”` : ''}?\n\nJarvis will switch to Shortcuts and cannot see the result.`)) return 'Not run, sir.';
+    ActionLog.log(`Shortcut run: ${name}`);
+    window.location.href = this.url(name, input);
+    return `Opening Shortcuts to run “${name}”, sir. I cannot see the result from here.`;
   },
 };
 
@@ -1101,6 +1183,14 @@ const Instant = {
       window.open(url, '_blank', 'noopener');
       return `Opening ${target}, sir.`;
     }
+    if ((m = /^(?:search memory for|find in memory|what do you remember about)\s+(.+)$/i.exec(t))) {
+      const hits = MemorySearch.search(m[1], 5);
+      if (!hits.length) return `Nothing in memory matches “${m[1].trim()}”, sir. That is the honest answer, not a guess.`;
+      return `From memory, sir: ${hits.map((h) => `${h.kind}: ${h.text}`).join('; ')}.`;
+    }
+    if ((m = /^(?:run shortcut|shortcut)\s+(.+?)(?:\s+with(?: input)?\s+(.+))?$/i.exec(t))) {
+      return Shortcuts.run(m[1], m[2] || '');
+    }
     // Calculator: "what is 12 times 8", "calculate 15% of 240", bare arithmetic
     const calc = low.replace(/^(what('s| is)|calculate|compute|how much is)\s+/, '')
       .replace(/(\d+(?:\.\d+)?)\s*%\s*of\s*(\d+(?:\.\d+)?)/g, '($1/100*$2)')
@@ -1151,9 +1241,11 @@ const UI = {
     $('about-line').textContent = `Jarvis v${VERSION} · streaming brain · ${Voice.engineLabel()} · keys stay on this phone.`;
   },
   renderMemory() {
+    const q = ($('memory-search') && $('memory-search').value.trim()) || '';
+    const hitRefs = q ? new Set(MemorySearch.search(q, 100).map((h) => h.ref)) : null;
     const tl = $('task-list'); tl.innerHTML = '';
-    const tasks = [...Store.data.tasks].sort((a, b) => (a.done - b.done) || ((a.due || Infinity) - (b.due || Infinity)));
-    if (!tasks.length) tl.innerHTML = '<p class="hint">No tasks yet, sir.</p>';
+    const tasks = [...Store.data.tasks].filter((x) => !hitRefs || hitRefs.has(x)).sort((a, b) => (a.done - b.done) || ((a.due || Infinity) - (b.due || Infinity)));
+    if (!tasks.length) tl.innerHTML = `<p class="hint">${q ? 'No matching tasks, sir.' : 'No tasks yet, sir.'}</p>`;
     for (const t of tasks) {
       const row = document.createElement('div'); row.className = 'row' + (t.done ? ' done' : '');
       const left = document.createElement('span');
@@ -1171,8 +1263,9 @@ const UI = {
       row.append(left, btn); tl.append(row);
     }
     const fl = $('fact-list'); fl.innerHTML = '';
-    if (!Store.data.facts.length) fl.innerHTML = '<p class="hint">Nothing remembered yet. Tell Jarvis something lasting, sir.</p>';
-    for (const f of [...Store.data.facts].reverse()) {
+    const shownFacts = [...Store.data.facts].filter((x) => !hitRefs || hitRefs.has(x)).reverse();
+    if (!shownFacts.length) fl.innerHTML = `<p class="hint">${q ? 'No matching facts, sir.' : 'Nothing remembered yet. Tell Jarvis something lasting, sir.'}</p>`;
+    for (const f of shownFacts) {
       const row = document.createElement('div'); row.className = 'row';
       const left = document.createElement('span'); left.textContent = f.text;
       const btn = document.createElement('button'); btn.type = 'button'; btn.textContent = 'Forget';
@@ -1188,7 +1281,9 @@ const UI = {
   renderRoutinesAndLog() {
     const rl = $('routine-list'); if (rl) {
       rl.innerHTML = '';
-      for (const r of Routines.all()) {
+      const rq = ($('memory-search') && $('memory-search').value.trim()) || '';
+      const rRefs = rq ? new Set(MemorySearch.search(rq, 100).map((h) => h.ref)) : null;
+      for (const r of Routines.all().filter((x) => !rRefs || rRefs.has(x))) {
         const row = document.createElement('div'); row.className = 'row';
         const left = document.createElement('span');
         left.textContent = `“${r.phrase}”`;
@@ -1277,6 +1372,8 @@ function boot() {
   $('btn-brief').addEventListener('click', () => Conversation.brief());
   $('btn-settings').addEventListener('click', () => UI.openSheet('settings'));
   $('btn-memory').addEventListener('click', () => UI.openSheet('memory'));
+  const memSearch = $('memory-search');
+  if (memSearch) memSearch.addEventListener('input', () => UI.renderMemory());
   $('sheet-backdrop').addEventListener('click', () => UI.closeSheets());
   document.querySelectorAll('.close-sheet').forEach((b) => b.addEventListener('click', () => UI.closeSheets()));
   document.querySelectorAll('[data-set]').forEach((el) => {
@@ -1316,7 +1413,7 @@ function boot() {
   if ('serviceWorker' in navigator) {
     let swReloaded=false;
     navigator.serviceWorker.addEventListener('controllerchange',()=>{ if(swReloaded) return; swReloaded=true; location.reload(); });
-    navigator.serviceWorker.register('./sw.js?v=11.3.1').then((reg) => {
+    navigator.serviceWorker.register('./sw.js?v=11.4.0').then((reg) => {
       reg.update&&reg.update().catch(()=>{}); reg.addEventListener('updatefound', () => {
         const w = reg.installing;
         if (w) w.addEventListener('statechange', () => {
@@ -1328,7 +1425,7 @@ function boot() {
     }).catch(() => { /* offline shell is optional */ });
   }
   // Test hooks (harmless in production; used by mocked-fetch tests)
-  window.__jarvis = { VERSION, Store, S, Brain, Voice, Speaker, SentenceFeed, cleanSettings, speakable, normKey, Instant, Routines, Redactor, ActionLog, Confirm };
+  window.__jarvis = { VERSION, Store, S, Brain, Voice, Speaker, SentenceFeed, cleanSettings, speakable, normKey, Instant, Routines, Redactor, ActionLog, Confirm, MemorySearch, Shortcuts };
 }
 document.addEventListener('DOMContentLoaded', boot);
 })();
