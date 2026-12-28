@@ -16,7 +16,7 @@
 'use strict';
 
 /* ── Config ─────────────────────────────────────────────────────────── */
-const VERSION = '11.3.0';
+const VERSION = '11.3.1';
 const BRIAN_ID = '65c0b8155c464a648161af8877404f11'; // Brian British, Fish Audio
 const DANIEL_ID = 'onwK4e9ZLuTAKqWW03F9';            // Daniel, ElevenLabs (retires Dec 31 2026)
 const DEFAULTS = {
@@ -1258,8 +1258,8 @@ function boot() {
   Orb.init();
   $('ver').textContent = 'v' + VERSION;
   for (const m of Store.data.chat.slice(-20)) UI.addMsg(m.role === 'user' ? 'user' : 'jarvis', m.content);
-  App.setState('idle', keyCount() ? 'All systems online, sir.' : 'Add your free keys in Settings, sir.');
-  if (!keyCount()) setTimeout(() => UI.openSheet('settings'), 600);
+  App.setState('idle', keyCount() ? 'All systems online, sir.' : 'Tap Settings to add your free keys, sir.');
+  // Settings never auto-opens on boot; Gavin opens it when he wants it.
 
   $('orb-wrap').addEventListener('click', () => {
     AudioIO.unlock();
@@ -1316,7 +1316,7 @@ function boot() {
   if ('serviceWorker' in navigator) {
     let swReloaded=false;
     navigator.serviceWorker.addEventListener('controllerchange',()=>{ if(swReloaded) return; swReloaded=true; location.reload(); });
-    navigator.serviceWorker.register('./sw.js?v=11.3.0').then((reg) => {
+    navigator.serviceWorker.register('./sw.js?v=11.3.1').then((reg) => {
       reg.update&&reg.update().catch(()=>{}); reg.addEventListener('updatefound', () => {
         const w = reg.installing;
         if (w) w.addEventListener('statechange', () => {
