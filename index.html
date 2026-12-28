@@ -126,7 +126,7 @@ body{
 @media (prefers-reduced-motion:reduce){#btn-mic.live{animation:none}}
 
 
-/* v11.7.1 Iron Man HUD */
+/* v11.8.0 Iron Man HUD */
 :root{--panel:#071224;--hud:rgba(110,200,255,.55)}
 body{background:radial-gradient(80% 60% at 50% 30%,#0a1c38,#02040a 75%)}
 #bg::before{content:"";position:absolute;inset:0;opacity:.10;background:repeating-linear-gradient(0deg,transparent 0 3px,rgba(140,220,255,.35) 3px 4px);mix-blend-mode:screen}
@@ -166,7 +166,7 @@ body[data-state="error"] #orb-ring{border-color:rgba(255,122,122,.9);box-shadow:
 @media (max-height:700px){#orb-wrap{width:min(48vw,210px,30dvh)!important}#telemetry{display:none}}
 
 
-/* v11.7.1 Claude playtest HUD merge */
+/* v11.8.0 Claude playtest HUD merge */
 #orb-wrap{--orb:min(58vw,260px,36dvh);display:block;width:var(--orb)!important;height:var(--orb)!important;max-height:none;aspect-ratio:auto!important}
 #orb{position:absolute;inset:0;width:100%;height:100%;aspect-ratio:auto}
 #top-actions{flex:none;gap:6px}
@@ -183,19 +183,61 @@ body[data-state="error"] #orb-ring{border-color:rgba(255,122,122,.9);box-shadow:
 @media (max-width:360px){#brand{letter-spacing:.2em}#top-actions .chip{padding:8px 7px;letter-spacing:.02em}}
 @media (max-height:700px){#orb-wrap{--orb:min(48vw,210px,30dvh)}}
 .tchip[data-on="0"]{opacity:.45;border-style:dashed}
+/* v11.8.0 3D orb: fewer boxes, more dark space */
+.orb3d{position:absolute;left:50%;top:50%;width:170%;height:170%;transform:translate(-50%,-50%);pointer-events:none}
+.has-orb3d #orb,.has-orb3d #orb-ring{display:none}
+.has-orb3d #orb-wrap{--orb:min(74vw,330px,40dvh);max-width:none;cursor:grab}
+.has-orb3d #orb-wrap:active{cursor:grabbing}
+.has-orb3d #orb-wrap:focus-visible{outline:2px solid #fff;outline-offset:-4px;border-radius:50%}
+.has-orb3d #topbar{z-index:4}
+.has-orb3d #stage{align-self:stretch;overflow-x:clip}
+.has-orb3d #transcript{width:auto;min-height:64px}
+.has-orb3d #composer{flex:none}
+.has-orb3d #hud-frame,.has-orb3d #telemetry,.has-orb3d #bg::before,.has-orb3d #bg::after{display:none}
+.has-orb3d #status-panel{background:none;border:0;clip-path:none;padding:0 20px;margin-top:-4px}
+.has-orb3d #status{font-size:19px;line-height:1.3}
+.has-orb3d #transcript{border:0;background:none;clip-path:none;margin-top:4px;mask-image:linear-gradient(transparent,#000 14px)}
+.has-orb3d .chip{border-radius:8px;clip-path:none;text-transform:none;letter-spacing:.01em;font-size:14px}
+.has-orb3d .msg{clip-path:none;border-radius:14px}
+.has-orb3d .msg.jarvis{background:none;border:0;padding-inline:2px;font-size:16px}
+.has-orb3d .msg.error{border:0}
+.has-orb3d #btn-mic,.has-orb3d #btn-send,.has-orb3d #btn-stop,.has-orb3d #input{clip-path:none;border-radius:12px}
+#nudge{display:block;margin:8px auto 2px;min-height:40px;background:#0d2a50}
+.choices{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
+.has-orb3d .choices .chip{margin:0;min-height:44px;background:#0d2447}
+#focus{position:relative;z-index:3;flex:0 1 auto;min-height:92px;max-height:calc(100dvh - 130px);overflow-y:auto;margin:8px 16px 0;padding:10px 12px 6px 16px;border-radius:14px;background:#081a33;box-shadow:0 10px 40px rgba(0,0,0,.45);animation:focus-in .35s ease-out}
+#focus header{display:flex;align-items:center;justify-content:space-between;gap:10px}
+#focus h2{margin:0;font-size:16px;font-weight:600}
+#focus ul{list-style:none;margin:2px 0 0;padding:0}
+#focus li{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:38px;border-top:1px solid rgba(110,200,255,.14);font-size:15px}
+#focus li span{min-width:0;overflow-wrap:anywhere}
+#focus li b{font-weight:600;font-variant-numeric:tabular-nums}
+#focus .chip{min-height:40px;background:none;border:0;color:var(--accent2)}
+@keyframes focus-in{from{opacity:0;transform:translateX(28px)}}
+@media (min-width:760px) and (min-height:481px){.has-orb3d #transcript{width:100%;margin-inline:auto}}
+@media (min-width:760px){#focus{width:min(728px,calc(100% - 32px));margin-inline:auto}}
+@media (prefers-reduced-motion:reduce){#focus{animation:none}}
+@media (max-height:700px){.has-orb3d #orb-wrap{--orb:min(56vw,230px,34dvh)}}
+@media (max-height:480px) and (orientation:landscape){
+  .has-orb3d{display:grid;grid-template:auto auto minmax(0,1fr) auto/minmax(0,38%) minmax(0,1fr)}
+  .has-orb3d>#topbar{grid-area:1/1/2/3}.has-orb3d>#stage{grid-area:2/1/5/2;justify-content:center}.has-orb3d>#focus{grid-area:2/2}
+  .has-orb3d>#transcript{grid-area:3/2}.has-orb3d>#composer{grid-area:4/2;margin:0}.has-orb3d>#transcript{margin:0 12px}.has-orb3d>#focus{width:auto;margin:0 12px}
+  .has-orb3d #orb-wrap{--orb:min(34vw,52dvh)}.has-orb3d #status-panel{min-width:0}.has-orb3d #status{font-size:15px}.has-orb3d #substatus{display:none}}
 [hidden]{display:none!important}
 
 </style>
-<!-- CSS inlined 11.7.1: HUD can never render unstyled if styles.css/SW cache fails -->
-<script src="./brian-voice.js?v=11.7.1" defer></script>
-<script src="./app.js?v=11.7.1" defer></script>
+<!-- CSS inlined 11.8.0: HUD can never render unstyled if styles.css/SW cache fails -->
+<script src="./brian-voice.js?v=11.8.0" defer></script>
+<script src="./learn.js?v=11.8.0" defer></script>
+<script src="./orb3d.js?v=11.8.0" defer></script>
+<script src="./app.js?v=11.8.0" defer></script>
 </head>
 <body data-state="idle">
 <div id="bg" aria-hidden="true"></div>
 <div id="hud-frame" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
 
 <header id="topbar">
-  <div id="brand">JARVIS <span id="ver">v11.7.1</span></div>
+  <div id="brand">JARVIS <span id="ver">v11.8.0</span></div>
   <div id="top-actions">
     <button id="btn-brief" class="chip" type="button">Brief</button>
     <button id="btn-memory" class="chip" type="button">Memory</button>
@@ -209,7 +251,8 @@ body[data-state="error"] #orb-ring{border-color:rgba(255,122,122,.9);box-shadow:
     <span id="orb-ring" aria-hidden="true"></span>
   </button>
   <div id="status-panel"><div id="status" role="status">All systems online, sir.</div>
-  <div id="substatus"></div></div>
+  <div id="substatus"></div>
+  <button id="nudge" class="chip" type="button" hidden></button></div>
   <div id="telemetry" role="status" aria-label="Capability badges">
     <span class="tchip">State <b id="t-state">IDLE</b></span>
     <span class="tchip">Brain <b id="t-brain">NONE</b></span>
@@ -221,6 +264,11 @@ body[data-state="error"] #orb-ring{border-color:rgba(255,122,122,.9);box-shadow:
     <span class="tchip" id="t-clock">--:--</span>
   </div>
 </main>
+
+<section id="focus" aria-labelledby="focus-title" hidden>
+  <header><h2 id="focus-title"></h2><button id="focus-close" class="chip" type="button">Close</button></header>
+  <ul id="focus-list"></ul>
+</section>
 
 <section id="transcript" aria-label="Conversation"></section>
 
@@ -294,6 +342,7 @@ body[data-state="error"] #orb-ring{border-color:rgba(255,122,122,.9);box-shadow:
     </label>
     <label class="check"><input data-set="speak" type="checkbox"> Speak replies aloud</label>
     <label class="check"><input data-set="followUp" type="checkbox"> Keep listening after reply</label>
+    <label class="check"><input data-set="tilt" type="checkbox"> Tilt phone to turn the orb</label>
     <label>Orb colour
       <select data-set="orbTheme">
         <option value="blue">Blue</option>
@@ -326,6 +375,10 @@ body[data-state="error"] #orb-ring{border-color:rgba(255,122,122,.9);box-shadow:
     <label for="context-input">Background Jarvis should always know. Kept on this device, and sent to your AI provider with each AI question.</label>
     <textarea id="context-input" maxlength="6000"></textarea>
     <button id="context-save" class="primary" type="button">Save context</button>
+    <h3>What Jarvis has learned</h3>
+    <label class="check"><input id="learn-on" type="checkbox" checked> Learn from my corrections and habits</label>
+    <p class="hint">Stays on this device. Nothing is sent anywhere.</p>
+    <div id="learn-list"></div>
     <h3>Routines</h3>
     <div id="routine-list"></div>
     <p class="hint">Teach by voice or text: “when I say movie time, do brief and open youtube”.</p>

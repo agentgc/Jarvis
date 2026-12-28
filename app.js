@@ -9,7 +9,7 @@
  * play when they match that lock (Fish + Drama 3, the model they were rendered
  * with); a voice failure restarts the WHOLE reply once in device voice and
  * never switches voice mid-reply. A second failure stops the reply.
- * 11.7.1 Claude 11.6.1 merge: playtest HUD layout, DPR-crisp orb,
+ * 11.8.0 Claude 11.6.1 merge: playtest HUD layout, DPR-crisp orb,
  * private on-device context, compound instant commands. Seed/CSP kept.
  * 11.7.0 Gemini playtest fixes: intent synonyms, keyless weather with
  * honest fallback, Settings only on explicit ask, silent voice fallback
@@ -30,14 +30,14 @@
 'use strict';
 
 /* ── Config ─────────────────────────────────────────────────────────── */
-const VERSION = '11.7.1';
+const VERSION = '11.8.0';
 const BRIAN_ID = '65c0b8155c464a648161af8877404f11'; // Brian British, Fish Audio
 const DANIEL_ID = 'onwK4e9ZLuTAKqWW03F9';            // Daniel, ElevenLabs (retires Dec 31 2026)
 const DEFAULTS = {
   ttsEngine: 'fish', fishModel: 's3-pro-free', elevenVoiceId: DANIEL_ID,
   geminiModel: 'gemini-3.5-flash-lite', groqModel: 'openai/gpt-oss-120b',
   geminiKey: '', groqKey: '', fishKey: '', elevenKey: '',
-  userName: 'Gavin', length: 'short', speak: true, followUp: true, orbTheme: 'blue',
+  userName: 'Gavin', length: 'short', speak: true, followUp: true, orbTheme: 'blue', tilt: false,
 };
 const KEY_FIELDS = ['geminiKey', 'groqKey', 'fishKey', 'elevenKey'];
 const $ = (id) => document.getElementById(id);
@@ -169,8 +169,8 @@ const App = {
   },
 };
 function defaultSub() {
-  const eng = { fish: `Brian · Fish ${S().fishModel}`, eleven: 'Daniel · ElevenLabs', device: 'Device voice' }[S().ttsEngine];
-  return `${eng} · keys ${keyCount()}/4 · tap the orb to talk`;
+  const eng = { fish: `Brian · Fish ${S().fishModel}`, eleven: 'Daniel · ElevenLabs', device: 'Device voice' }[Voice.effectiveEngine()];
+  return Orb.three ? 'Tap the orb to talk. Drag to turn it.' : `${eng} · keys ${keyCount()}/4 · tap the orb to talk`;
 }
 
 
@@ -273,6 +273,9 @@ const Orb = {
     return ORB_THEMES[S().orbTheme] || ORB_THEMES.blue;
   },
   init() {
+    const reduced = matchMedia('(prefers-reduced-motion:reduce)').matches;
+    this.three = window.JarvisOrb3D && window.JarvisOrb3D.create($('orb-wrap'), { reduced, tick: () => this.feed() });
+    if (this.three) { document.body.classList.add('has-orb3d'); return; }
     const cv = $('orb'); this.ctx = cv.getContext('2d'); this.cv = cv;
     for (let i = 0; i < 260; i++) {
       const a = Math.random() * Math.PI * 2, r = 0.55 + Math.random() * 0.45;
@@ -283,6 +286,25 @@ const Orb = {
     addEventListener('resize', () => this.fit());
     const loop = () => { this.draw(); requestAnimationFrame(loop); };
     requestAnimationFrame(loop);
+  },
+  feed() { // real app data only: sound level, open tasks, running timers
+    const now = Date.now();
+    this.three.set({
+      state: this.state, level: AudioIO.level(), bands: AudioIO.bands(), color: this.palette().mid.split(',').map(Number),
+      tasks: Store.data.tasks.filter((t) => !t.done).length,
+      timers: Instant.timers.map((x) => clamp((x.ends - now) / (x.ms || 1), 0, 1)),
+      paused: document.hidden || !$('sheet-backdrop').hidden,
+    });
+    const next = Math.min(...Instant.timers.map((x) => Math.ceil((x.ends - now) / 1000)));
+    if (next <= 10 && next > 0 && next !== this.count) { this.count = next; this.three.say(String(next), 1.4); } // last ten seconds
+  },
+  glyph(text) { // spell the short answer inside a local reply, when there is one
+    if (!this.three) return;
+    const m = /It is (\d{1,2}:\d{2})/.exec(text) || /That is (-?[\d.]{1,9}),/.exec(text) || /(-?\d{1,3}\s?°)/.exec(text)
+      || /^(\d+) open task/.exec(text);
+    const x = /^Timer set/.test(text) && Instant.timers.at(-1), s = x ? Math.round(x.ms / 1000) : 0;
+    if (x) this.three.say(`${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`, 3);
+    else if (m) this.three.say(m[1], 3.6);
   },
   fit() { // square backing store at device resolution; drawing stays in 640 units
     const px = Math.max(1, Math.round(this.cv.parentElement.clientWidth * Math.min(devicePixelRatio || 1, 2)));
@@ -387,6 +409,14 @@ const AudioIO = {
     an.getByteTimeDomainData(buf);
     let sum = 0; for (let i = 0; i < buf.length; i++) { const v = (buf[i] - 128) / 128; sum += v * v; }
     return clamp(Math.sqrt(sum / buf.length) * 3.2, 0, 1);
+  },
+  bands() { // eight bands, bass to treble; null when the browser hides the sound (device voice)
+    const an = App.state === 'listening' ? this.micAnalyser : App.state === 'speaking' && !Speaker.pulse ? this.analyser : null;
+    if (!an) return null;
+    const d = this.freq || (this.freq = new Uint8Array(an.frequencyBinCount)); an.getByteFrequencyData(d);
+    const edge = [1, 2, 3, 5, 8, 13, 21, 34, 55], out = [];
+    for (let i = 0; i < 8; i++) { let s = 0; for (let j = edge[i]; j < edge[i + 1]; j++) s += d[j]; out.push(s / (edge[i + 1] - edge[i]) / 255); }
+    return out;
   },
   level() {
     if (App.state === 'speaking') return Speaker.pulse > 0 ? Speaker.pulse : this.read(this.analyser);
@@ -993,6 +1023,7 @@ const Conversation = {
     const instant = await Compound.try(text, { voice });
     if (instant != null) {
       if (id !== App.turn) return;
+      Focus.show(Focus.pick(text)); Orb.glyph(instant); Learned.note(text);
       if (instant) {
         UI.addMsg('jarvis', instant);
         Store.data.chat.push({ role: 'assistant', content: instant, ts: Date.now() });
@@ -1001,6 +1032,10 @@ const Conversation = {
       }
       if (!Speaker.playing && !Speaker.queue.length) { App.setState('idle', 'At your service, sir.'); this.maybeFollowUp(); }
       UI.scroll();
+      return;
+    }
+    if (await Learned.try(text)) {
+      if (id === App.turn && !Speaker.playing && !Speaker.queue.length) App.setState('idle', 'At your service, sir.');
       return;
     }
     const bubble = UI.addMsg('jarvis', '…');
@@ -1037,7 +1072,9 @@ const Conversation = {
       if (id !== App.turn || ac.signal.aborted) return;
       bubble.classList.add('error');
       bubble.firstChild.textContent = e.message || 'Something failed, sir.';
-      App.setState('error', 'Something failed, sir.', e.message || '');
+      if (e.code === 'nokey') Learned.buttons(bubble, [['Add a key', () => UI.openSheet('settings')], ...(Learned.ai && Learned.ai.on ? [['Teach me this', () => Learned.ask(text, 'What should I do when you say that, sir?', [])]] : [])]);
+      if (e.code === 'nokey') App.setState('idle', 'That one needs an AI key, sir.', '');
+      else App.setState('error', 'Something failed, sir.', e.message || '');
       setTimeout(() => { if (App.state === 'error') App.setState('idle', 'At your service, sir.'); }, 3500);
       // No Settings hijack: errors stay in chat; Gavin opens Settings
       // himself (button, or say "open settings").
@@ -1314,7 +1351,12 @@ const Instant = {
     if (/^(weather|what's the weather( like)?( today| outside)?|whats the weather( like)?( today| outside)?|how('s| is) the weather( today| outside)?|is it (raining|cold|hot|warm) outside|forecast|today's forecast|todays forecast)$/.test(low)) {
       return Weather.report();
     }
-    if (/^(diagnostics|diagnostic|system check|status report|jarvis status|status|suit up|run diagnostics|health check)$/.test(low)) {
+    if (/^(?:what have you learned|what did you learn)(?: about me| so far)?$/.test(low)) return Learned.summary();
+    if (/^forget (?:what|everything) you(?:'ve| have)? learned$/.test(low)) {
+      if (!await Confirm.ask('Forget every phrase and habit Jarvis has learned?')) return 'Kept it, sir.';
+      Learned.ai.forget(); return 'Forgotten, sir. Your tasks and facts are untouched.';
+    }
+    if (/^(?:run |do )?(?:a |the )?(?:full )?(?:diagnostics?|systems? (?:check|report|status)|status)$/.test(low) || /^(diagnostics|diagnostic|system check|status report|jarvis status|status|suit up|run diagnostics|health check)$/.test(low)) {
       return Diagnostics.report();
     }
     if (/^(what can you do|capabilities|help|commands|what are your capabilities|what do you do)$/.test(low)) {
@@ -1336,12 +1378,12 @@ const Instant = {
       if ('Notification' in window && Notification.permission === 'default') Notification.requestPermission().catch(() => {});
       const id = setTimeout(() => {
         this.timers = this.timers.filter((x) => x.id !== id);
-        const msg = `${label} — time is up, sir.`;
+        const msg = `${label} — time is up, sir.`; if (Orb.three) Orb.three.say('0:00', 4);
         UI.addMsg('jarvis', msg); UI.toast(msg, 9000);
         if ('Notification' in window && Notification.permission === 'granted') { try { new Notification('Jarvis', { body: msg }); } catch { /* in-page only */ } }
         if (S().speak) Speaker.enqueue(msg);
       }, ms);
-      this.timers.push({ id, label, ends: Date.now() + ms });
+      this.timers.push({ id, label, ms, ends: Date.now() + ms });
       ActionLog.log(`Timer set: ${label} (${m[1]} ${unit})`);
       return `Timer set for ${m[1]} ${unit}, sir. It fires while Jarvis is open.`;
     }
@@ -1474,7 +1516,7 @@ const Compound = {
     /^(?:set )?(?:a )?timer (?:for )?\d/, /^(?:cancel|stop)(?: all)? timers?$/,
     /^(?:(?:list|show)(?: my)? )?tasks$/, /^what are my tasks$/, /^brief(?: me)?$/,
     /^(?:weather|forecast|what(?:'s| is) the weather.*|how(?:'s| is) the weather.*)$/,
-    /^(?:diagnostics?|systems? (?:check|report|status)|status)$/,
+    /^(?:run |do )?(?:a |the )?(?:full )?(?:diagnostics?|systems? (?:check|report|status)|status)$/,
     /^(?:what(?:'s| is) |calculate )?[\d.]+%? (?:plus|minus|times|of|divided by|over|[-+*/]) [\d.]+$/,
     /^(?:search memory for|find in memory) ./,
   ],
@@ -1497,6 +1539,107 @@ const Compound = {
     if (whole != null || !hits.length || S().geminiKey.trim() || S().groqKey.trim()) return whole;
     const done = await run(hits);
     return `${done} I need an AI key for the rest, sir: ${parts.filter((p) => !hits.includes(p)).join('; ')}.`.trim();
+  },
+};
+
+/* ── Learned commands: learn.js guesses, asks when unsure, remembers corrections ── */
+const Learned = {
+  get ai() { return window.JarvisLearn; },
+  hasBrain() { return !!(S().geminiKey.trim() || S().groqKey.trim()); },
+  note(text) { const g = this.ai && this.ai.guess(text); if (g && g.intent && g.p > 0.5) this.ai.used(g.intent); },
+  buttons(bubble, items) {
+    const box = document.createElement('div'); box.className = 'choices';
+    for (const [label, go] of items) { const b = document.createElement('button'); b.type = 'button'; b.className = 'chip'; b.textContent = label; b.onclick = () => { box.remove(); go(); }; box.append(b); }
+    bubble.append(box); UI.scroll();
+  },
+  async act(intent, text, lead = '') {
+    const reply = await Instant.try(this.ai.command(intent, text));
+    this.ai.used(intent); Focus.show(Focus.pick(this.ai.command(intent, text)));
+    if (!reply) return null; // the brief speaks for itself
+    Orb.glyph(reply);
+    const full = (lead + ' ' + reply).trim(), bubble = UI.addMsg('jarvis', full);
+    Store.data.chat.push({ role: 'assistant', content: full, ts: Date.now() }); Store.save('chat');
+    if (S().speak) Speaker.enqueue(full);
+    return bubble;
+  },
+  ask(text, line, intents) {
+    const bubble = UI.addMsg('jarvis', line), all = Object.keys(this.ai.INTENTS).filter((i) => this.ai.command(i, text) !== 'timer ');
+    const pick = (i) => { this.ai.teach(text, i); this.act(i, text, 'Learned, sir.'); };
+    const more = () => this.buttons(bubble, [...all.filter((i) => !intents.includes(i)).map((i) => [this.ai.INTENTS[i], () => pick(i)]), ['None of these', () => { this.ai.teach(text, 'none'); UI.addMsg('jarvis', this.hasBrain() ? 'Understood, sir. I will send that kind of thing to the AI brain.' : 'Understood, sir. I will leave that one for an AI brain.'); }]]);
+    if (intents.length) this.buttons(bubble, [...intents.map((i) => [this.ai.INTENTS[i], () => pick(i)]), ['Something else', more]]); else more();
+  },
+  /* true when handled here */
+  async try(text) {
+    if (!this.ai || !this.ai.on) return false;
+    const g = this.ai.guess(text);
+    if (g.sure && (!this.hasBrain() || g.p > 0.85)) { // with a brain key, only step in when nearly certain
+      const bubble = await this.act(g.intent, text);
+      if (bubble) this.buttons(bubble, [['Not what I meant', () => this.ask(text, 'What did you mean, sir? I will remember.', g.options.filter((i) => i !== g.intent))]]);
+      return true;
+    }
+    if (g.intent && !this.hasBrain()) { this.ask(text, 'Did you mean one of these, sir?', g.options); return true; }
+    return false;
+  },
+  nudge() {
+    const b = $('nudge'), i = this.ai && this.ai.habit(); b.hidden = !i; if (!i) return;
+    b.textContent = `${this.ai.INTENTS[i]}, as usual?`; b.onclick = () => { b.hidden = true; AudioIO.unlock(); this.act(i, ''); };
+  },
+  summary() {
+    const n = this.ai ? this.ai.taught.length : 0, u = this.ai ? this.ai.uses.length : 0;
+    return n || u ? `I have learned ${n} of your phrases and logged ${u} requests to spot habits, sir. It all stays on this device. See Memory to edit it.` : 'Nothing yet, sir. Correct me when I guess wrong and I will remember.';
+  },
+  render() {
+    const box = $('learn-list'); if (!box || !this.ai) return;
+    $('learn-on').checked = this.ai.on;
+    box.replaceChildren(...this.ai.taught.map((x, k) => {
+      const row = document.createElement('div'), s = document.createElement('span'), m = document.createElement('div'), b = document.createElement('button');
+      row.className = 'row'; s.textContent = `“${x.t}”`; m.className = 'meta'; m.textContent = this.ai.INTENTS[x.i] || 'Not a command'; s.append(m);
+      b.type = 'button'; b.textContent = 'Forget'; b.onclick = () => { this.ai.forget(k); this.render(); }; row.append(s, b); return row;
+    }).reverse());
+    if (!this.ai.taught.length) { const h = document.createElement('p'); h.className = 'hint'; h.textContent = 'No corrections yet. When Jarvis guesses wrong, tap “Not what I meant”.'; box.append(h); }
+  },
+};
+
+/* ── Focus panel: slides in when a reply is about tasks, timers or systems ── */
+const Focus = {
+  kind: '', hide: 0, beat: 0,
+  pick(text) {
+    const t = String(text).toLowerCase();
+    if (/\b(diagnostics?|systems?|status)\b/.test(t)) return 'systems';
+    if (/\btimers?\b/.test(t)) return 'timers';
+    if (/\b(tasks?|remind me)\b/.test(t)) return 'tasks';
+    return '';
+  },
+  show(kind) {
+    if (!kind) return this.close();
+    this.kind = kind; $('focus').hidden = false; this.render();
+    clearInterval(this.beat); this.beat = setInterval(() => { if (this.kind !== 'tasks') this.render(); }, 1000);
+    this.linger();
+  },
+  linger() { clearTimeout(this.hide); this.hide = setTimeout(() => { if ($('focus').contains(document.activeElement)) this.linger(); else this.close(); }, 12000); },
+  close() { clearInterval(this.beat); clearTimeout(this.hide); this.kind = ''; $('focus').hidden = true; },
+  row(label, value, done) {
+    const li = document.createElement('li'), s = document.createElement('span'); s.textContent = label; li.append(s);
+    if (value) { const b = document.createElement('b'); b.textContent = value; li.append(b); }
+    if (done) { const b = document.createElement('button'); b.type = 'button'; b.className = 'chip'; b.textContent = 'Done'; b.setAttribute('aria-label', 'Done: ' + label); b.onclick = done; li.append(b); }
+    return li;
+  },
+  render() {
+    const list = $('focus-list'); let title = '', rows = [];
+    if (this.kind === 'tasks') {
+      const open = Store.data.tasks.filter((t) => !t.done); title = open.length ? `Open tasks: ${open.length}` : 'No open tasks';
+      rows = open.slice(-4).reverse().map((t) => this.row(t.title, '', () => {
+        ActionLog.snapshot(`Completed task: ${t.title}`); t.done = true; Store.save('tasks'); UI.renderMemory(); this.render(); this.linger(); $('focus-close').focus();
+      }));
+    } else if (this.kind === 'timers') {
+      title = Instant.timers.length ? 'Running timers' : 'No timers running';
+      rows = Instant.timers.slice(0, 4).map((x) => { const s = Math.max(0, Math.round((x.ends - Date.now()) / 1000)); return this.row(x.label, `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`); });
+    } else {
+      const c = Capabilities.badges(); title = 'Systems';
+      rows = [['Brain', c.brain === 'NONE' ? 'Needs a key' : c.brain], ['Voice', c.voice], ['Mic', c.mic], ['Network', c.net], ['Storage', Store.ok ? 'OK' : 'BLOCKED']]
+        .map(([k, v]) => this.row(k, v === v.toUpperCase() ? v[0] + v.slice(1).toLowerCase() : v));
+    }
+    $('focus-title').textContent = title; list.replaceChildren(...rows);
   },
 };
 
@@ -1575,7 +1718,7 @@ const UI = {
       };
       row.append(left, btn); fl.append(row);
     }
-    this.renderRoutinesAndLog();
+    this.renderRoutinesAndLog(); Learned.render();
   },
   renderRoutinesAndLog() {
     const rl = $('routine-list'); if (rl) {
@@ -1651,6 +1794,9 @@ function boot() {
   Store.init();
   seedContext();
   Orb.init();
+  if (Learned.ai) Learned.ai.init();
+  Learned.nudge();
+  $('learn-on').addEventListener('change', (e) => { Learned.ai.on = e.target.checked; Learned.ai.save(); Learned.nudge(); });
   $('ver').textContent = 'v' + VERSION;
   for (const m of Store.data.chat.slice(-20)) UI.addMsg(m.role === 'user' ? 'user' : 'jarvis', m.content);
   App.setState('idle', keyCount() ? greeting() + ' All systems online.' : 'Tap Settings to add your free keys, sir.');
@@ -1664,6 +1810,12 @@ function boot() {
   });
   $('btn-mic').addEventListener('click', () => { AudioIO.unlock(); Conversation.listen(); });
   $('btn-stop').addEventListener('click', () => Conversation.interrupt());
+  $('focus-close').addEventListener('click', () => { Focus.close(); $('input').focus({ preventScroll: true }); });
+  // Phone tilt: iPhone asks once per visit and only from a tap.
+  const tiltBox = document.querySelector('[data-set="tilt"]');
+  const askTilt = async (told) => { if (!Orb.three) return; const ok = await Orb.three.tilt(S().tilt); if (!ok && told) UI.toast('Tilt is not available here. Drag the orb instead.'); };
+  tiltBox.addEventListener('change', () => askTilt(true));
+  if (S().tilt) $('orb-wrap').addEventListener('click', () => askTilt(false), { once: true });
   $('composer').addEventListener('submit', (e) => {
     e.preventDefault();
     const v = $('input').value; $('input').value = '';
@@ -1724,7 +1876,7 @@ function boot() {
   if ('serviceWorker' in navigator) {
     let swReloaded=false;
     navigator.serviceWorker.addEventListener('controllerchange',()=>{ if(swReloaded) return; swReloaded=true; location.reload(); });
-    navigator.serviceWorker.register('./sw.js?v=11.7.1').then((reg) => {
+    navigator.serviceWorker.register('./sw.js?v=11.8.0').then((reg) => {
       reg.update&&reg.update().catch(()=>{}); reg.addEventListener('updatefound', () => {
         const w = reg.installing;
         if (w) w.addEventListener('statechange', () => {
@@ -1736,7 +1888,7 @@ function boot() {
     }).catch(() => { /* offline shell is optional */ });
   }
   // Test hooks (harmless in production; used by mocked-fetch tests)
-  window.__jarvis = { VERSION, Store, S, Brain, Voice, Speaker, SentenceFeed, cleanSettings, speakable, normKey, Instant, Routines, Redactor, ActionLog, Confirm, MemorySearch, Shortcuts, greeting, TEAM_CONTEXT, CONTEXT_SEED, seedContext, Capabilities, Diagnostics, Weather, safeCalc, PrivateContext, Compound, Orb };
+  window.__jarvis = { VERSION, Store, S, Brain, Voice, Speaker, SentenceFeed, cleanSettings, speakable, normKey, Instant, Routines, Redactor, ActionLog, Confirm, MemorySearch, Shortcuts, greeting, TEAM_CONTEXT, CONTEXT_SEED, seedContext, Capabilities, Diagnostics, Weather, safeCalc, PrivateContext, Compound, Orb, Focus, App, Learned };
 }
 document.addEventListener('DOMContentLoaded', boot);
 })();

@@ -1,4 +1,4 @@
-/* Jarvis service worker v11.7.1
+/* Jarvis service worker v11.8.0
  * Fix for gray-blob bug: old cache-first shell could serve index.html
  * without matching CSS. Now: network-first for the app shell (fresh
  * HTML/CSS/JS whenever online), cache only as offline fallback.
@@ -7,10 +7,10 @@
  * Only deletes caches with its own prefix (shared github.io origin).
  */
 'use strict';
-const VERSION = '11.7.1';
+const VERSION = '11.8.0';
 const PREFIX = 'jarvis-shell-';
 const CACHE = PREFIX + VERSION;
-const CORE = ['./index.html', './styles.css', './app.js', './brian-voice.js', './manifest.webmanifest'];
+const CORE = ['./index.html', './styles.css', './app.js', './orb3d.js', './learn.js', './brian-voice.js', './manifest.webmanifest'];
 const url = (p) => new URL(p, self.registration.scope).href;
 self.addEventListener('install', (event) => {
   event.waitUntil((async () => {
