@@ -9,7 +9,7 @@
  * play when they match that lock (Fish + Drama 3, the model they were rendered
  * with); a voice failure restarts the WHOLE reply once in device voice and
  * never switches voice mid-reply. A second failure stops the reply.
- * 11.5.0 built-in team/project context seed (non-personal) so Memory is
+ * 11.6.0 built-in team/project context seed (non-personal) so Memory is
  * populated on first open; seeded once per context version, searchable,
  * and always present in the brain prompt even if a seeded fact is deleted.
  * 11.4.0 safe steals (overnight GitHub research): MiniSearch-style ranked
@@ -24,7 +24,7 @@
 'use strict';
 
 /* ── Config ─────────────────────────────────────────────────────────── */
-const VERSION = '11.5.0';
+const VERSION = '11.6.0';
 const BRIAN_ID = '65c0b8155c464a648161af8877404f11'; // Brian British, Fish Audio
 const DANIEL_ID = 'onwK4e9ZLuTAKqWW03F9';            // Daniel, ElevenLabs (retires Dec 31 2026)
 const DEFAULTS = {
@@ -89,6 +89,13 @@ function cleanSettings(v) {
   return out;
 }
 const keyCount = () => KEY_FIELDS.filter((k) => S()[k].trim()).length;
+function greeting(now = new Date()) {
+  const h = now.getHours();
+  if (h >= 5 && h < 12) return 'Good morning, sir.';
+  if (h >= 12 && h < 17) return 'Good afternoon, sir.';
+  if (h >= 17 && h < 22) return 'Good evening, sir.';
+  return 'Still up, sir.';
+}
 
 /* ── Built-in context (updated Dec 28, 2026; non-personal only) ───────
  * Jarvis memory is local to this phone, so a fresh install used to start
@@ -98,7 +105,7 @@ const keyCount = () => KEY_FIELDS.filter((k) => S()[k].trim()).length;
  * public. Keep entries short, dated, and honest about what is unproven. */
 const CONTEXT_SEED_VERSION = '2026-12-28-v1';
 const TEAM_CONTEXT = `TEAM (Dec 28, 2026): Four AIs work for Gavin. Muse is the hub: day-to-day assistant, coordinator, memory, execution, final check. Claude thinks, writes, builds and reviews code/documents. Grok scouts trends, hooks and live signals; its bots are Jarvis (chief of staff), Scout, Shopkeeper, ERCOT Watch, TikTok Hooks/UGC Scout and Jarvis-2. Gemini (gavinclarksf@gmail.com) does research, fact-checking and video, with six skills: research, video, factcheck, ugc, tiktok, websites. Jarvis (you) is Gavin's everyday front door: blue Iron Man HUD, British butler voice, honest, never just agreeing. Nothing is sent, posted, published or bought without explicit approval from Gavin go-ahead. If Gavin sleeps and something needs his approval, skip to the next queue item but keep the blocked item queued.
-PROJECTS: Jarvis https://agentgc.github.io/Jarvis/ (v11.5.0, one voice locked per reply, ranked memory search, confirm-gated Apple Shortcuts). Tools https://agentgc.github.io/Jarvis/tools/ (17 live tools). BTC Predictor https://agentgc.github.io/BTC-/ (hourly learning on GitHub servers; Up/Down kept separate from BUY/DO NOT BUY; no proven edge; paper-only until 100 settled trades with positive CLV; quarter-Kelly, $10 cap). Wolf Picks https://agentgc.github.io/Sports-Prediction/ (market-anchored, honest record/replay accuracy, no proven edge; hourly reporting needs Gavin to move setup-update.yml into .github/workflows/ and run it once). Iron Talon https://agentgc.github.io/Iron-Talon/ (3D behind-the-jet game, v3.0.5, ultra-realism push with performance tiers; phone FPS/heat/flight test still Gavin's; itch.io and Google Play before Apple spend). TikTok @agent.labs (AI stories, Adam-type voice, moving gameplay open, one-word captions, AI label on, Orbital credited, 5 hashtags max; Parts 1-2 posted, Part 3 built and ready, not posted). UGC ads kit ready (10 prospects, top 5 awaiting Gavin approval, 3 spec scripts to film). Website outreach and Clark Power Group electricity outreach sent Dec 26; replies watched, drafts only. GitHub is agentgc; repos stay public for free Pages, so never put secrets or personal details in code.
+PROJECTS: Jarvis https://agentgc.github.io/Jarvis/ (v11.6.0, one voice locked per reply, ranked memory search, confirm-gated Apple Shortcuts). Tools https://agentgc.github.io/Jarvis/tools/ (17 live tools). BTC Predictor https://agentgc.github.io/BTC-/ (hourly learning on GitHub servers; Up/Down kept separate from BUY/DO NOT BUY; no proven edge; paper-only until 100 settled trades with positive CLV; quarter-Kelly, $10 cap). Wolf Picks https://agentgc.github.io/Sports-Prediction/ (market-anchored, honest record/replay accuracy, no proven edge; hourly reporting needs Gavin to move setup-update.yml into .github/workflows/ and run it once). Iron Talon https://agentgc.github.io/Iron-Talon/ (3D behind-the-jet game, v3.0.5, ultra-realism push with performance tiers; phone FPS/heat/flight test still Gavin's; itch.io and Google Play before Apple spend). TikTok @agent.labs (AI stories, Adam-type voice, moving gameplay open, one-word captions, AI label on, Orbital credited, 5 hashtags max; Parts 1-2 posted, Part 3 built and ready, not posted). UGC ads kit ready (10 prospects, top 5 awaiting Gavin approval, 3 spec scripts to film). Website outreach and Clark Power Group electricity outreach sent Dec 26; replies watched, drafts only. GitHub is agentgc; repos stay public for free Pages, so never put secrets or personal details in code.
 PREFERENCES: Gavin steers in short bursts; answer first, plainly and briefly; own mistakes in one line. Research examples he points to before building. Brainstorm to make things better, not only fix; test everything possible before calling it done; verify on his phone with a cache-busted link. Cheap or free route first; say plainly whether spending helps now. Keep lanes separate: Jarvis is blue HUD with nothing wolf-related; the store is separate from State Farm and not called Jarvis; side projects get minimal branding. Insurance work: draft first, send only on his go-ahead, one named client means that client only.
 QUEUE STATUS (Dec 28): Done: TikTok Part 2 posted, 17 tools live, Claude/Grok/Gemini team setup, Jarvis/BTC/Wolf/Iron fixes published. Open: Wolf workflow tap, phone tests for Jarvis and Iron Talon, TikTok Part 3 post decision, UGC top-5 approval and spec filming, outreach reply check (needs agentwolfgc linked in Gmail), a referral renewal decision due Dec 29 handled through Muse.`;
 const CONTEXT_SEED = [
@@ -154,6 +161,12 @@ const App = {
   setState(next, status, sub) {
     this.state = next;
     Orb.state = next;
+    if (document.body) document.body.dataset.state = next;
+    const ts = $('t-state'); if (ts) ts.textContent = next.toUpperCase();
+    const tv = $('t-voice'); if (tv) tv.textContent = ({ fish: 'BRIAN', eleven: 'DANIEL', device: 'DEVICE' })[S().ttsEngine] || 'BRIAN';
+    const tk = $('t-keys'); if (tk) tk.textContent = keyCount() + '/4';
+    const tm = $('t-mem'); if (tm) tm.textContent = String(Store.data.facts.length);
+    const tc = $('t-clock'); if (tc) tc.textContent = new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
     if (status != null) $('status').textContent = status;
     $('substatus').textContent = sub != null ? sub : defaultSub();
     $('btn-stop').hidden = !(next === 'speaking' || next === 'thinking' || next === 'listening');
@@ -226,6 +239,30 @@ const Orb = {
       const x = C + Math.cos(p.a) * rr, y = C + Math.sin(p.a) * rr * 0.98;
       ctx.fillStyle = `rgba(${P.part},${0.25 + 0.55 * Math.abs(Math.sin(p.ph + this.t))})`;
       ctx.beginPath(); ctx.arc(x, y, p.s * (1 + this.level), 0, 6.29); ctx.fill();
+    }
+    // reactor: segmented tick ring + state behaviour
+    const ticks = 60;
+    for (let i = 0; i < ticks; i++) {
+      const a = (i / ticks) * Math.PI * 2 + this.t * (this.state === 'thinking' ? 1.6 : this.state === 'listening' ? -0.5 : 0.22);
+      const on = this.state === 'speaking' ? (Math.sin(i * 1.7 + this.t * 9) * 0.5 + 0.5) : this.state === 'listening' ? (i % 5 === 0 ? 1 : 0.35) : (i % 5 === 0 ? 0.9 : 0.3);
+      const r1 = R * 1.42, r2 = r1 + 6 + on * (10 + this.level * 26);
+      ctx.strokeStyle = `rgba(${P.ring},${0.18 + on * 0.65})`; ctx.lineWidth = i % 5 === 0 ? 2.4 : 1.2;
+      ctx.beginPath(); ctx.moveTo(C + Math.cos(a) * r1, C + Math.sin(a) * r1);
+      ctx.lineTo(C + Math.cos(a) * r2, C + Math.sin(a) * r2); ctx.stroke();
+    }
+    if (this.state === 'listening') { // sonar ping
+      const pr = R * (1.15 + ((this.t * 0.55) % 0.75));
+      ctx.strokeStyle = `rgba(125,255,176,${0.55 - ((this.t * 0.55) % 0.75) * 0.6})`; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.arc(C, C, pr, 0, 6.29); ctx.stroke();
+    }
+    if (this.state === 'thinking') { // scanning arc
+      ctx.strokeStyle = 'rgba(255,214,130,0.95)'; ctx.lineWidth = 4;
+      ctx.beginPath(); ctx.arc(C, C, R * 1.28, this.t * 3.2, this.t * 3.2 + 1.15); ctx.stroke();
+    }
+    if (this.state === 'error') { // warning flicker cross
+      ctx.strokeStyle = `rgba(255,110,110,${0.45 + Math.abs(Math.sin(this.t * 6)) * 0.5})`; ctx.lineWidth = 3;
+      ctx.beginPath(); ctx.moveTo(C - R * .32, C - R * .32); ctx.lineTo(C + R * .32, C + R * .32);
+      ctx.moveTo(C + R * .32, C - R * .32); ctx.lineTo(C - R * .32, C + R * .32); ctx.stroke();
     }
     // inner core
     const cg = ctx.createRadialGradient(C - R * 0.2, C - R * 0.25, 0, C, C, R * 0.72);
@@ -482,13 +519,13 @@ const Speaker = {
           reply.deviceVoice = undefined;
           const replay = reply.texts.map((t) => ({ text: t, clip: null, reply }));
           this.queue = [...replay, ...this.queue.filter((q) => q.reply !== reply)];
-          UI.toast(this.lastError + ' Restarting the whole reply in device voice, sir — no mid-reply voice switch.', 7000);
+          if (!reply.toasted) { reply.toasted = true; UI.toast(this.lastError + ' Restarting the whole reply in device voice, sir — no mid-reply voice switch.', 7000); }
         } else {
           reply.failed = true;
           this.queue = this.queue.filter((q) => q.reply !== reply);
           // An unsealed (still streaming) reply stays "open" until sealReply,
           // so follow-up listening cannot start while the brain is writing.
-          UI.toast(this.lastError + ' Reply stopped, sir — not switching voices mid-reply.', 7000);
+          if (!reply.toasted) { reply.toasted = true; UI.toast(this.lastError + ' Reply stopped, sir — not switching voices mid-reply.', 7000); }
         }
       }
       if (reply.sealed && !this.queue.some((q) => q.reply === reply)) this.replies.delete(reply);
@@ -921,10 +958,7 @@ const Conversation = {
   },
   brief() {
     AudioIO.unlock(); Speaker.stop();
-    const h = new Date().getHours();
-    const greet = h < 12 ? 'Good morning, sir. All systems are online.'
-      : h < 18 ? 'Good afternoon, sir. All systems are online.'
-      : 'Good evening, sir. All systems are online.';
+    const greet = greeting() + ' All systems are online.';
     UI.addMsg('jarvis', greet);
     // Greeting + summary are ONE reply in ONE locked voice. No forced
     // embedded clip: it only plays if it matches the lock (Fish Drama 3).
@@ -1274,8 +1308,12 @@ const Instant = {
 
 /* ── UI ─────────────────────────────────────────────────────────────── */
 const UI = {
-  toastTimer: null,
+  toastTimer: null, toastLast: { text: '', at: 0 },
   toast(text, ms = 5000) {
+    // Gate: identical toasts (e.g. repeated voice failures) show once per 12s.
+    const now = Date.now();
+    if (text === this.toastLast.text && now - this.toastLast.at < 12000) return;
+    this.toastLast = { text, at: now };
     const t = $('toast'); t.textContent = text; t.hidden = false;
     clearTimeout(this.toastTimer);
     this.toastTimer = setTimeout(() => { t.hidden = true; }, ms);
@@ -1388,7 +1426,7 @@ const UI = {
   async testVoice() {
     AudioIO.unlock();
     const out = $('test-result');
-    const line = 'Good evening, sir. All systems are online. Shall I brief you on tomorrow?';
+    const line = greeting() + ' All systems are online. Shall I brief you on tomorrow?';
     const lock = Voice.lock(); // one engine for the test, no fallback, no clip
     out.className = 'result'; out.textContent = `Testing ${Voice.engineLabel(lock)}…`;
     Speaker.stop();
@@ -1419,7 +1457,7 @@ function boot() {
   Orb.init();
   $('ver').textContent = 'v' + VERSION;
   for (const m of Store.data.chat.slice(-20)) UI.addMsg(m.role === 'user' ? 'user' : 'jarvis', m.content);
-  App.setState('idle', keyCount() ? 'All systems online, sir.' : 'Tap Settings to add your free keys, sir.');
+  App.setState('idle', keyCount() ? greeting() + ' All systems online.' : 'Tap Settings to add your free keys, sir.');
   // Settings never auto-opens on boot; Gavin opens it when he wants it.
 
   $('orb-wrap').addEventListener('click', () => {
@@ -1435,6 +1473,7 @@ function boot() {
     const v = $('input').value; $('input').value = '';
     Conversation.send(v);
   });
+  setInterval(() => { const tc = $('t-clock'); if (tc) tc.textContent = new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }); }, 20000);
   $('btn-brief').addEventListener('click', () => Conversation.brief());
   $('btn-settings').addEventListener('click', () => UI.openSheet('settings'));
   $('btn-memory').addEventListener('click', () => UI.openSheet('memory'));
@@ -1479,7 +1518,7 @@ function boot() {
   if ('serviceWorker' in navigator) {
     let swReloaded=false;
     navigator.serviceWorker.addEventListener('controllerchange',()=>{ if(swReloaded) return; swReloaded=true; location.reload(); });
-    navigator.serviceWorker.register('./sw.js?v=11.5.0').then((reg) => {
+    navigator.serviceWorker.register('./sw.js?v=11.6.0').then((reg) => {
       reg.update&&reg.update().catch(()=>{}); reg.addEventListener('updatefound', () => {
         const w = reg.installing;
         if (w) w.addEventListener('statechange', () => {
@@ -1491,7 +1530,7 @@ function boot() {
     }).catch(() => { /* offline shell is optional */ });
   }
   // Test hooks (harmless in production; used by mocked-fetch tests)
-  window.__jarvis = { VERSION, Store, S, Brain, Voice, Speaker, SentenceFeed, cleanSettings, speakable, normKey, Instant, Routines, Redactor, ActionLog, Confirm, MemorySearch, Shortcuts, TEAM_CONTEXT, CONTEXT_SEED, seedContext };
+  window.__jarvis = { VERSION, Store, S, Brain, Voice, Speaker, SentenceFeed, cleanSettings, speakable, normKey, Instant, Routines, Redactor, ActionLog, Confirm, MemorySearch, Shortcuts, greeting, TEAM_CONTEXT, CONTEXT_SEED, seedContext };
 }
 document.addEventListener('DOMContentLoaded', boot);
 })();
